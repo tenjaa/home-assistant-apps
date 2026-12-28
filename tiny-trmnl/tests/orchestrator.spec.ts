@@ -106,9 +106,11 @@ test('failed refreshes preserve the last successful image with a hint and recove
     const bounds = await hint.boundingBox();
     assert(bounds);
     expect(bounds.x).toBe(0);
-    expect(bounds.y + bounds.height).toBeCloseTo(config.screenSize.height);
+    expect(bounds.y).toBe(0);
+    expect(bounds.height).toBeGreaterThan(40);
+    await expect(hint).toContainText('Last updated');
     const comparison = await page.evaluate(
-      async ({ original, stale, hintTop }) => {
+      async ({ original, stale, hintBottom }) => {
         async function pixels(base64: string) {
           const image = new Image();
           image.src = `data:image/png;base64,${base64}`;
@@ -127,7 +129,8 @@ test('failed refreshes preserve the last successful image with a hint and recove
         let changedBelowHint = 0;
         for (let i = 0; i < before.data.length; i++) {
           if (before.data[i] !== after.data[i]) {
-            if (i < before.width * Math.floor(hintTop) * 4) changedAboveHint++;
+            if (i < before.width * Math.ceil(hintBottom) * 4)
+              changedAboveHint++;
             else changedBelowHint++;
           }
         }
@@ -136,11 +139,11 @@ test('failed refreshes preserve the last successful image with a hint and recove
       {
         original: original.image.toString('base64'),
         stale: stale.image.toString('base64'),
-        hintTop: bounds.y,
+        hintBottom: bounds.y + bounds.height,
       },
     );
-    expect(comparison.changedAboveHint).toBe(0);
-    expect(comparison.changedBelowHint).toBeGreaterThan(0);
+    expect(comparison.changedAboveHint).toBeGreaterThan(0);
+    expect(comparison.changedBelowHint).toBe(0);
 
     mock.timers.tick(60000);
     await expect

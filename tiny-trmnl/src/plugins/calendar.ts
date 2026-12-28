@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import type { CalendarEvent, HomeAssistantApi } from '../home-assistant.ts';
+import { CalendarCache, calendarEventsSchema } from './calendar-cache.ts';
 import type { Plugin } from './plugin-factory.ts';
 
 interface DayEntry {
@@ -198,16 +199,45 @@ export class CalendarPlugin implements Plugin {
     readonly screenId: string,
     private readonly ha: HomeAssistantApi,
     private readonly config: CalendarPluginConfig,
+    private readonly cache: CalendarCache = new CalendarCache(),
   ) {}
 
   async getData(): Promise<object> {
     const sources = await Promise.all(
-      this.config.calendars.map(async ({ entity, label }) => ({
-        events: await this.ha.fetchCalendarEvents(entity),
-        label,
-      })),
+      this.config.calendars.map(async ({ entity, label }) => {
+        try {
+          const events = calendarEventsSchema.parse(
+            await this.ha.fetchCalendarEvents(entity),
+          );
+          const cached = { events, updatedAt: new Date() };
+          this.cache.set(entity, cached);
+          return { ...cached, label, failed: false };
+        } catch (error) {
+          console.error(`[${entity}] Calendar update failed`, error);
+          const cached = this.cache.get(entity);
+          return {
+            events: cached?.events ?? [],
+            updatedAt: cached?.updatedAt,
+            label,
+            failed: true,
+          };
+        }
+      }),
     );
 
-    return buildCalendarData(sources);
+    const formatDate = (date: Date) =>
+      new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(date);
+    return {
+      ...buildCalendarData(sources),
+      calendarStatus: sources.map(({ label, updatedAt, failed }) => ({
+        label,
+        updatedAt: updatedAt ? formatDate(updatedAt) : null,
+        failed,
+      })),
+      hasFailures: sources.some((source) => source.failed),
+    };
   }
 }

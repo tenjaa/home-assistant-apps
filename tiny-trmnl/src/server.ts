@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
@@ -10,6 +11,7 @@ import {
 import { HomeAssistantApi } from './home-assistant.ts';
 import { createManagementApp } from './management.ts';
 import { Orchestrator } from './orchestrator.ts';
+import { CalendarCache } from './plugins/calendar-cache.ts';
 import { PluginFactory } from './plugins/plugin-factory.ts';
 
 // ── Load config ──────────────────────────────────────────────────────────────
@@ -31,7 +33,10 @@ const homeAssistantApi = new HomeAssistantApi(
   appConfig.ha.token,
 );
 
-const pluginFactory = new PluginFactory(homeAssistantApi);
+const pluginFactory = new PluginFactory(
+  homeAssistantApi,
+  new CalendarCache(join(dataDir, 'calendar-cache'), appConfig.ha.baseUrl),
+);
 
 const orchestrator = new Orchestrator(
   new Liquid({

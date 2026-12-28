@@ -1,6 +1,7 @@
 import type { ScreenConfig } from '../config.ts';
 import type { HomeAssistantApi } from '../home-assistant.ts';
 import { CalendarPlugin, ZodCalendarPluginConfig } from './calendar.ts';
+import { CalendarCache } from './calendar-cache.ts';
 import { WeatherPlugin, ZodWeatherPluginConfig } from './weather.ts';
 
 export interface Plugin {
@@ -11,7 +12,10 @@ export interface Plugin {
 }
 
 export class PluginFactory {
-  constructor(private readonly ha: HomeAssistantApi) {}
+  constructor(
+    private readonly ha: HomeAssistantApi,
+    private readonly calendarCache = new CalendarCache(),
+  ) {}
 
   validateScreenConfig(screenConfig: ScreenConfig): void {
     void this.createScreen(screenConfig);
@@ -24,6 +28,7 @@ export class PluginFactory {
           screenConfig.screenId,
           this.ha,
           ZodCalendarPluginConfig.parse(screenConfig.pluginConfig),
+          this.calendarCache,
         );
       case 'weather':
         return new WeatherPlugin(
