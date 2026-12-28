@@ -1,5 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
+## 0.0.16
+
+- Update Node.js and ImageMagick
+
 ## 0.0.15
 
 - Fix app startup by using Node.js 24
