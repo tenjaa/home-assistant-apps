@@ -1,5 +1,12 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
+## 0.0.14
+
+- Keep calendar data across restarts and show cached events when a calendar update fails
+- Show each calendar's last update time and a clearer failure warning
+- Use supported calendar screens for new configurations
+- Update application dependencies
+
 ## 0.0.13
 
 - Handle calendar fetch failures gracefully instead of crashing
