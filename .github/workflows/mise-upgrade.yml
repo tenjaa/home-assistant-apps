@@ -3,7 +3,7 @@ name: mise-upgrade
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 6 * * 1"
+    - cron: "0 6 * * *"
   # Merging one upgrade pull request can leave others with conflicts, which a
   # push to the default branch redoes.
   push:
