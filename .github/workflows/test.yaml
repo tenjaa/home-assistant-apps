@@ -23,6 +23,7 @@ jobs:
         min_version: 2026.12.6
     - run: mise lock --check
     - run: npm ci
+    - run: npx tsc --noEmit
     - run: npx playwright install --with-deps firefox
     - run: npm test
     - name: Upload visual test results

@@ -57,11 +57,13 @@ type WeatherPluginConfig = z.infer<typeof ZodWeatherPluginConfig>;
 
 export class WeatherPlugin implements Plugin {
   readonly pluginId: string = 'weather';
+  readonly screenId: string;
+  private readonly config: WeatherPluginConfig;
 
-  constructor(
-    readonly screenId: string,
-    private readonly config: WeatherPluginConfig,
-  ) {}
+  constructor(screenId: string, config: WeatherPluginConfig) {
+    this.screenId = screenId;
+    this.config = config;
+  }
 
   async getData(): Promise<object> {
     const today = new Date().toISOString().slice(0, 10);

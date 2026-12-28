@@ -41,11 +41,13 @@ interface CachedCalendar {
 
 export class CalendarCache {
   private readonly entries = new Map<string, CachedCalendar>();
+  private readonly directory?: string;
+  private readonly namespace: string;
 
-  constructor(
-    private readonly directory?: string,
-    private readonly namespace = '',
-  ) {}
+  constructor(directory?: string, namespace = '') {
+    this.directory = directory;
+    this.namespace = namespace;
+  }
 
   private filePath(entity: string): string {
     const key = createHash('sha256')
