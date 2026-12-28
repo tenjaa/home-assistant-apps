@@ -1,6 +1,12 @@
 [tools]
-imagemagick = "7.1.2"
-node = "24"
+imagemagick = "latest"
+node = "latest"
 
 [settings]
 lockfile = true
+
+[upgrade_prs]
+automerge = true
+
+[upgrade_prs.groups.tools]
+tools = ["*"]

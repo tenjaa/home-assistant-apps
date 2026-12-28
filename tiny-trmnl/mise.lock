@@ -1557,7 +1557,7 @@ checksum = "sha256:d56bf285212f994bd5a5dada92a97a417b4f8c5effdf0e4039c54ad6d57b6
 [[tools.imagemagick]]
 version = "7.1.2"
 backend = "conda:imagemagick"
-specifiers = ["7.1.2"]
+specifiers = ["latest"]
 
 [tools.imagemagick.options]
 channel = "conda-forge"
@@ -1977,7 +1977,7 @@ conda_deps = [
 [[tools.node]]
 version = "24.24.0"
 backend = "core:node"
-specifiers = ["24"]
+specifiers = ["latest"]
 
 [tools.node."platforms.linux-arm64"]
 checksum = "sha256:b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
