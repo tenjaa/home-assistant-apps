@@ -12,10 +12,13 @@ export interface Plugin {
 }
 
 export class PluginFactory {
-  constructor(
-    private readonly ha: HomeAssistantApi,
-    private readonly calendarCache = new CalendarCache(),
-  ) {}
+  private readonly ha: HomeAssistantApi;
+  private readonly calendarCache: CalendarCache;
+
+  constructor(ha: HomeAssistantApi, calendarCache = new CalendarCache()) {
+    this.ha = ha;
+    this.calendarCache = calendarCache;
+  }
 
   validateScreenConfig(screenConfig: ScreenConfig): void {
     void this.createScreen(screenConfig);

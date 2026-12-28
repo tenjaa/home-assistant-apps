@@ -26,15 +26,17 @@ function addStaleHint(html: string, updatedAt: Date): string {
 
 export class Orchestrator {
   private readonly cache = new Map<string, CachedScreen>();
+  private readonly liquid: Liquid;
+  private readonly pluginFactory: PluginFactory;
   private readonly refreshTimers = new Map<
     string,
     ReturnType<typeof setInterval>
   >();
 
-  constructor(
-    private readonly liquid: Liquid,
-    private readonly pluginFactory: PluginFactory,
-  ) {}
+  constructor(liquid: Liquid, pluginFactory: PluginFactory) {
+    this.liquid = liquid;
+    this.pluginFactory = pluginFactory;
+  }
 
   async replaceScreens(
     screenConfigs: ScreenConfig[],

@@ -194,13 +194,22 @@ type CalendarPluginConfig = z.infer<typeof ZodCalendarPluginConfig>;
 
 export class CalendarPlugin implements Plugin {
   readonly pluginId = 'calendar';
+  readonly screenId: string;
+  private readonly ha: HomeAssistantApi;
+  private readonly config: CalendarPluginConfig;
+  private readonly cache: CalendarCache;
 
   constructor(
-    readonly screenId: string,
-    private readonly ha: HomeAssistantApi,
-    private readonly config: CalendarPluginConfig,
-    private readonly cache: CalendarCache = new CalendarCache(),
-  ) {}
+    screenId: string,
+    ha: HomeAssistantApi,
+    config: CalendarPluginConfig,
+    cache: CalendarCache = new CalendarCache(),
+  ) {
+    this.screenId = screenId;
+    this.ha = ha;
+    this.config = config;
+    this.cache = cache;
+  }
 
   async getData(): Promise<object> {
     const sources = await Promise.all(

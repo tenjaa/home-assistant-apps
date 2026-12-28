@@ -17,10 +17,10 @@ printf '%s\n' '[]' > "$data_dir/screens.json"
 
 container_id=$(docker run -d -p 127.0.0.1::8080 \
   --mount "type=bind,src=$data_dir,dst=/data" "$1")
-port=$(docker port "$container_id" 8080/tcp | cut -d: -f2)
 
 for _ in {1..30}; do
-  if curl -fsS --max-time 2 "http://127.0.0.1:$port/api/config/screens" 2>/dev/null \
+  port=$(docker port "$container_id" 8080/tcp 2>/dev/null | cut -d: -f2 || true)
+  if [[ -n "$port" ]] && curl -fsS --max-time 2 "http://127.0.0.1:$port/api/config/screens" 2>/dev/null \
     | jq -e '.screenConfigs == []' >/dev/null; then
     exit 0
   fi

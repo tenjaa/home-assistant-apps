@@ -19,10 +19,13 @@ export interface CalendarEvent {
 }
 
 export class HomeAssistantApi {
-  constructor(
-    private readonly baseUrl: string,
-    private readonly token: string,
-  ) {}
+  private readonly baseUrl: string;
+  private readonly token: string;
+
+  constructor(baseUrl: string, token: string) {
+    this.baseUrl = baseUrl;
+    this.token = token;
+  }
 
   async fetchCalendars(): Promise<z.infer<typeof ZodCalendars>> {
     const res = await fetch(`${this.baseUrl}/api/calendars`, {
