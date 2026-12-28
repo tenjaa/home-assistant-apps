@@ -1,3 +1,6 @@
 [tools]
 imagemagick = "7.1.2"
 node = "24"
+
+[settings]
+lockfile = true
