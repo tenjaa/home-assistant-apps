@@ -8,7 +8,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'home-assistant/actions@master'
         - 'home-assistant/builder@2026.09.0'
-        - 'jdx/mise-action@v5.2.1'
+        - 'jdx/mise-action@v5.6.2'
     '.github/workflows/builder.yaml':
         - 'actions/checkout@v7.0.1'
         - 'home-assistant/actions@master'
@@ -20,7 +20,7 @@ workflows:
     '.github/workflows/test.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7'
-        - 'jdx/mise-action@v5.2.1'
+        - 'jdx/mise-action@v5.6.2'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -73,9 +73,9 @@ dependencies:
         commit: 'sha1-4de35182ce1e329181bffcbcc84d33db5e2c7e10'
         owner_id: 13844975
         repo_id: 181371487
-    'jdx/mise-action@v5.2.1':
-        ref: 'v5.2.1'
-        commit: 'sha1-fc42bcc7ddbf51124c30f95a877a0c5168a3bfde'
+    'jdx/mise-action@v5.6.2':
+        ref: 'v5.6.2'
+        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
         owner_id: 216188
         repo_id: 738284564
     'sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6':
