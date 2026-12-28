@@ -19,6 +19,9 @@ jobs:
     - uses: jdx/mise-action@v5.6.2
       with:
         working_directory: tiny-trmnl
+        install_args: --locked
+        min_version: 2026.12.6
+    - run: mise lock --check
     - run: npm ci
     - run: npx playwright install --with-deps firefox
     - run: npm test

@@ -80,13 +80,15 @@ jobs:
       uses: jdx/mise-action@v5.6.2
       with:
         working_directory: "./${{ inputs.app }}"
+        install_args: --locked
+        min_version: 2026.12.6
 
     - name: Extract build arguments
       id: build-args
       run: |
         BUILD_ARGS=""
         if [[ -f "./${{ inputs.app }}/mise.toml" ]]; then
-          NODE_VERSION=$(cd "./${{ inputs.app }}" && mise tool --requested node)
+          NODE_VERSION=$(cd "./${{ inputs.app }}" && mise tool --active node)
           BUILD_ARGS="NODE_VERSION=${NODE_VERSION}"
         fi
         echo "args=${BUILD_ARGS}" >> "$GITHUB_OUTPUT"
