@@ -1,7 +1,7 @@
 name: Builder
 
 env:
-  MONITORED_FILES: "config.json config.yaml config.yml Dockerfile rootfs"
+  MONITORED_FILES: "config.json config.yaml config.yml Dockerfile .dockerignore rootfs src templates web package.json package-lock.json mise.toml tests/container-smoke.sh"
 
 on:
   pull_request:

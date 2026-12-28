@@ -1,5 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
+## 0.0.15
+
+- Fix app startup by using Node.js 24
+
 ## 0.0.14
 
 - Keep calendar data across restarts and show cached events when a calendar update fails
