@@ -58,10 +58,10 @@ const ZodScreenConfigs = z.array(ZodScreenConfig);
 
 const DEMO_SCREEN_CONFIGS: ScreenConfig[] = [
   {
-    screenId: 'daily-quote',
-    pluginId: 'quote',
+    screenId: 'daily-calendar',
+    pluginId: 'calendar',
     refresh: 3600,
-    pluginConfig: {},
+    pluginConfig: { calendars: [] },
     screenSize: {
       width: 800,
       height: 480,

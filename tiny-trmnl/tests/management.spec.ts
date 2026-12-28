@@ -4,16 +4,20 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { expect, test } from '@playwright/test';
 import { Hono } from 'hono';
-import { type ScreenConfig, writeScreenConfigs } from '../src/config.ts';
+import {
+  loadScreenConfigs,
+  type ScreenConfig,
+  writeScreenConfigs,
+} from '../src/config.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
 import { createManagementApp } from '../src/management.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
 
 const initialScreen: ScreenConfig = {
-  screenId: 'daily-quote',
-  pluginId: 'quote',
+  screenId: 'daily-calendar',
+  pluginId: 'calendar',
   refresh: 3600,
-  pluginConfig: {},
+  pluginConfig: { calendars: [] },
   screenSize: { width: 800, height: 480 },
 };
 
@@ -78,8 +82,16 @@ test('manage multiple screens, preview drafts, persist and reload', async ({
   page,
 }) => {
   await page.goto(baseURL);
-  await expect(page.getByRole('button', { name: 'daily-quote' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'daily-calendar' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Add screen', exact: true }).click();
+  await expect(page.getByLabel('Content', { exact: true })).toHaveValue(
+    'calendar',
+  );
+  await expect(
+    page.locator('select[name="pluginId"] option[value="quote"]'),
+  ).toHaveCount(0);
   await page.getByLabel('Screen ID', { exact: true }).fill('kitchen');
   await page.getByLabel('Content', { exact: true }).selectOption('calendar');
   await expect(page.getByText('2 calendars available')).toBeVisible();
@@ -166,7 +178,7 @@ test('weather settings survive switching screens and failed saves remain editabl
   await page.getByLabel('Longitude').fill('13.405');
   await page.getByLabel('Timezone (optional)').fill('');
   await page.getByRole('button', { name: 'Add screen', exact: true }).click();
-  await page.getByRole('button', { name: 'daily-quote' }).click();
+  await page.getByRole('button', { name: 'daily-calendar' }).click();
   await expect(page.getByLabel('Location name')).toHaveValue('Berlin');
   saveFailure = true;
   await page.getByRole('button', { name: 'Save all changes' }).click();
@@ -234,6 +246,15 @@ test('configuration API validates plugin settings, duplicates and preview withou
   });
   expect(crossOrigin.status()).toBe(403);
   expect(screens).toEqual([]);
+});
+
+test('default configuration contains only supported screens', () => {
+  const defaults = loadScreenConfigs(join(directory, 'default-screens.json'));
+  const factory = new PluginFactory(new HomeAssistantApi('http://unused', ''));
+  expect(defaults.length).toBeGreaterThan(0);
+  for (const screen of defaults) {
+    expect(() => factory.validateScreenConfig(screen)).not.toThrow();
+  }
 });
 
 test('Home Assistant calendar discovery sends authorization and reports upstream errors', async () => {

@@ -209,10 +209,10 @@ $('add').addEventListener('click', () => {
     number++;
   screens.push({
     screenId: `screen-${number}`,
-    pluginId: 'quote',
+    pluginId: 'calendar',
     refresh: 3600,
     screenSize: { width: 800, height: 480 },
-    pluginConfig: {},
+    pluginConfig: { calendars: [] },
   });
   changed();
   selectScreen(screens.length - 1);
