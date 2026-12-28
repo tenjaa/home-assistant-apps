@@ -94,7 +94,10 @@ test('calendar sources update independently, retain cached timestamps, and recov
   for (const screenSize of [config.screenSize, { width: 1872, height: 1404 }]) {
     await page.setViewportSize(screenSize);
     const status = await page.getByRole('status').boundingBox();
+    const container = await page.locator('.container').boundingBox();
     expect(status).not.toBeNull();
+    expect(container?.width).toBeGreaterThan(screenSize.width * 0.95);
+    expect(status?.width).toBeGreaterThan(screenSize.width * 0.95);
     expect(status?.y).toBeGreaterThanOrEqual(0);
     expect((status?.y ?? 0) + (status?.height ?? 0)).toBeLessThanOrEqual(
       screenSize.height,
