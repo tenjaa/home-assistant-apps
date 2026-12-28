@@ -79,3 +79,28 @@ jobs:
       app: ${{ matrix.app }}
       publish: ${{ github.event_name == 'push' }}
     secrets: inherit
+
+  container-startup-check:
+    name: Container startup check
+    needs: [init, build-app]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      INIT_RESULT: ${{ needs.init.result }}
+      APPS_CHANGED: ${{ needs.init.outputs.changed }}
+      BUILD_RESULT: ${{ needs.build-app.result }}
+    steps:
+    - name: Check image build and startup result
+      run: |
+        if [[ "$INIT_RESULT" != "success" ]]; then
+          echo "Build initialization failed" >&2
+          exit 1
+        fi
+        if [[ "$APPS_CHANGED" == "true" && "$BUILD_RESULT" == "success" ]]; then
+          echo "Changed app images passed their build and startup checks"
+        elif [[ "$APPS_CHANGED" == "false" && "$BUILD_RESULT" == "skipped" ]]; then
+          echo "No app image changes to test"
+        else
+          echo "App build or startup check failed: $BUILD_RESULT" >&2
+          exit 1
+        fi
