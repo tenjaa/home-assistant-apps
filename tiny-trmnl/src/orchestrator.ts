@@ -10,15 +10,18 @@ interface ScreenImage {
 }
 
 interface CachedScreen extends ScreenImage {
-  lastSuccessful?: ScreenImage;
+  lastSuccessful?: ScreenImage & { updatedAt: Date };
 }
 
-const STALE_HINT = `<div role="status" style="position:fixed;bottom:0;left:0;z-index:2147483647;background:#fff;color:#000;border:1px solid #000;padding:3px 6px;font:12px/1.2 sans-serif">Update failed - showing previous image</div>`;
-
-function addStaleHint(html: string): string {
+function addStaleHint(html: string, updatedAt: Date): string {
+  const timestamp = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(updatedAt);
+  const hint = `<div role="status" style="position:fixed;top:0;left:0;z-index:2147483647;background:#fff;color:#000;border:2px solid #000;padding:6px 10px;font:bold clamp(20px,2vw,36px)/1.2 sans-serif">Update failed - showing previous image<br>Last updated ${timestamp}</div>`;
   return html.includes('</body>')
-    ? html.replace('</body>', `${STALE_HINT}</body>`)
-    : `${html}${STALE_HINT}`;
+    ? html.replace('</body>', `${hint}</body>`)
+    : `${html}${hint}`;
 }
 
 export class Orchestrator {
@@ -123,7 +126,7 @@ export class Orchestrator {
 
   private async renderScreen(
     screen: Plugin,
-    previous?: ScreenImage,
+    previous?: ScreenImage & { updatedAt: Date },
   ): Promise<{ html: string; successful: boolean }> {
     let templateName = screen.pluginId;
     let data: object;
@@ -139,7 +142,10 @@ export class Orchestrator {
         error,
       );
       if (previous) {
-        return { html: addStaleHint(previous.html), successful: false };
+        return {
+          html: addStaleHint(previous.html, previous.updatedAt),
+          successful: false,
+        };
       }
       successful = false;
       templateName = 'error';
@@ -172,6 +178,7 @@ export class Orchestrator {
       !successful && lastSuccessful
         ? addStaleHint(
             `<html><body style="margin:0;overflow:hidden"><img alt="Previous screen" src="data:image/png;base64,${lastSuccessful.image.toString('base64')}" style="display:block;width:100vw;height:100vh"></body></html>`,
+            lastSuccessful.updatedAt,
           )
         : html;
     console.log(`[${screen.screenId}] Taking screenshot...`);
@@ -188,7 +195,9 @@ export class Orchestrator {
       return {
         html,
         image,
-        lastSuccessful: successful ? { html, image } : lastSuccessful,
+        lastSuccessful: successful
+          ? { html, image, updatedAt: new Date() }
+          : lastSuccessful,
       };
     } finally {
       await browser.close();

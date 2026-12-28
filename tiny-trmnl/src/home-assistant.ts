@@ -10,12 +10,12 @@ const ZodCalendars = z.array(
 export interface CalendarEvent {
   start: { date?: string; dateTime?: string };
   end: { date?: string; dateTime?: string };
-  summary: string;
-  description: string | null;
-  location: string | null;
-  uid: string | null;
-  recurrence_id: string | null;
-  rrule: string | null;
+  summary?: string | null;
+  description?: string | null;
+  location?: string | null;
+  uid?: string | null;
+  recurrence_id?: string | null;
+  rrule?: string | null;
 }
 
 export class HomeAssistantApi {

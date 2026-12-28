@@ -19,17 +19,34 @@
         }
 
         .layout {
-            display: block;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
             padding-top: 0 !important;
-            align-content: start;
         }
 
         .container {
+            flex: 1;
+            min-height: 0;
             column-count: 3;
             column-gap: 16px;
             column-fill: balance;
             height: 100%;
             overflow: hidden;
+        }
+
+        .calendar-status {
+            flex: none;
+            padding: 4px 8px;
+            border-top: 2px solid #000;
+            background: #fff;
+            color: #000;
+            font: 16px/1.25 sans-serif;
+        }
+
+        .calendar-warning {
+            font-weight: bold;
+            font-size: 22px;
         }
 
         .t-item {
@@ -45,6 +62,9 @@
         }
 
         @media (min-width: 1200px) {
+            .calendar-status { font-size: 24px; }
+            .calendar-warning { font-size: 32px; }
+
             .container {
                 column-count: 4;
                 column-gap: 24px;
@@ -145,6 +165,14 @@
                     </div>
                 {% endfor %}
             </div>
+            {% if calendarStatus.size > 0 %}
+                <div class="calendar-status" role="status">
+                    {% if hasFailures %}<div class="calendar-warning">Update failed - some calendar data may be outdated or missing</div>{% endif %}
+                    {% for calendar in calendarStatus %}
+                        <span>{{ calendar.label | escape }}: {% if calendar.updatedAt %}Last updated {{ calendar.updatedAt }}{% else %}No cached data{% endif %}{% if calendar.failed %} (update failed){% endif %}{% unless forloop.last %} · {% endunless %}</span>
+                    {% endfor %}
+                </div>
+            {% endif %}
         </div>
 
     </div>

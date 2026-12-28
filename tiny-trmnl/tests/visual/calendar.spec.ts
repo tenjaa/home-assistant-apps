@@ -145,6 +145,7 @@ test.describe('calendar image', () => {
       ).toEqual([]);
       expect(layout.fontStatus).toBe('loaded');
       expect(layout.columnCount).toBe(screen.name === 'large' ? '4' : '3');
+      expect(layout.containerWidth).toBeGreaterThan(screen.width * 0.95);
       expect(layout.totalItems).toBe(calendarOverflowData.days.length);
       expect(layout.totalEntries).toBe(
         calendarOverflowData.days.reduce(
