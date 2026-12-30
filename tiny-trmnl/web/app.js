@@ -7,6 +7,25 @@ let calendars = [];
 let dirty = false;
 let busy = false;
 let previewVersion = 0;
+let devices = [];
+let currentSection = 'screens';
+
+function showSection(section) {
+  currentSection = section;
+  $('workspace').hidden = section !== 'screens';
+  $('status').hidden = section !== 'screens';
+  $('save').hidden = section !== 'screens';
+  $('devices-panel').hidden = section !== 'devices';
+  for (const name of ['screens', 'devices']) {
+    const button = $(`show-${name}`);
+    button.setAttribute('aria-pressed', String(name === section));
+    button.classList.toggle('secondary', name !== section);
+  }
+  if (section === 'devices') loadDevices();
+  else resizePreview();
+}
+$('show-screens').addEventListener('click', () => showSection('screens'));
+$('show-devices').addEventListener('click', () => showSection('devices'));
 
 function message(element, text, error = false) {
   element.textContent = text;
@@ -318,6 +337,7 @@ $('save').addEventListener('click', async () => {
     screens = (await response.json()).screenConfigs;
     savedIds = new Set(screens.map((screen) => screen.screenId));
     dirty = false;
+    renderDevices();
     selectScreen(selected);
     message(
       $('status'),
@@ -339,6 +359,167 @@ function updateLinks() {
   $('image-link').href = `api/image/${encodeURIComponent(screen.screenId)}`;
   $('html-link').href = `api/html/${encodeURIComponent(screen.screenId)}`;
 }
+
+function renderDevices() {
+  const container = $('devices');
+  container.replaceChildren();
+  for (const device of devices) {
+    const row = document.createElement('form');
+    row.className = 'device-row';
+    const title = document.createElement('h3');
+    title.textContent = `${device.model || 'TRMNL'} — ${device.id}`;
+    const details = document.createElement('p');
+    details.className = 'hint';
+    details.textContent = `${device.width} x ${device.height} · Firmware ${device.firmware || 'unknown'} · Last seen ${device.lastSeen ? new Date(device.lastSeen).toLocaleString() : 'unknown'}${device.battery ? ` · Battery ${device.battery} V` : ''}${device.rssi ? ` · Wi-Fi ${device.rssi} dBm` : ''}`;
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    const screenLabel = document.createElement('label');
+    screenLabel.textContent = 'Assigned screen';
+    const select = document.createElement('select');
+    select.add(new Option('No screen assigned', ''));
+    for (const screen of screens) {
+      if (
+        savedIds.has(screen.screenId) &&
+        screen.screenSize.width === device.width &&
+        screen.screenSize.height === device.height
+      )
+        select.add(new Option(screen.screenId, screen.screenId));
+    }
+    if (
+      device.screenId &&
+      !Array.from(select.options).some(
+        (option) => option.value === device.screenId,
+      )
+    )
+      select.add(
+        new Option(
+          `${device.screenId} (missing or wrong size)`,
+          device.screenId,
+        ),
+      );
+    select.value = device.screenId || '';
+    screenLabel.append(select);
+    const refreshLabel = document.createElement('label');
+    refreshLabel.textContent = 'Device refresh interval (seconds)';
+    const refresh = document.createElement('input');
+    refresh.type = 'number';
+    refresh.min = '60';
+    refresh.max = '86400';
+    refresh.required = true;
+    refresh.value = String(device.refresh);
+    refreshLabel.append(refresh);
+    grid.append(screenLabel, refreshLabel);
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Save device';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'danger';
+    remove.textContent = 'Remove device';
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const showLogs = document.createElement('button');
+    showLogs.type = 'button';
+    showLogs.className = 'secondary';
+    showLogs.textContent = 'Show device logs';
+    actions.append(save, showLogs, remove);
+    const logs = document.createElement('pre');
+    logs.className = 'device-logs';
+    logs.hidden = true;
+    logs.setAttribute('aria-label', 'Device logs');
+    row.append(title, details, grid, actions, logs);
+    showLogs.addEventListener('click', async () => {
+      showLogs.disabled = true;
+      try {
+        const response = await request(
+          `api/config/devices/${encodeURIComponent(device.id)}/logs`,
+        );
+        const entries = (await response.json()).logs;
+        logs.textContent = entries.length
+          ? entries
+              .map((entry) => {
+                const deviceTime =
+                  typeof entry.deviceTime === 'number' &&
+                  entry.deviceTime > 0 &&
+                  entry.deviceTime <= 8640000000000
+                    ? new Date(entry.deviceTime * 1000).toISOString()
+                    : entry.deviceTime || '';
+                return `${entry.receivedAt} [${entry.level}] ${entry.message}${entry.source ? ` (${entry.source})` : ''}${deviceTime ? ` (device time: ${deviceTime})` : ''}`;
+              })
+              .join('\n')
+          : 'No device logs received yet.';
+        logs.hidden = false;
+        showLogs.textContent = 'Refresh device logs';
+      } catch (error) {
+        message($('device-status'), error.message, true);
+      } finally {
+        showLogs.disabled = false;
+      }
+    });
+    row.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (dirty) {
+        message(
+          $('device-status'),
+          'Save screen changes before assigning a device.',
+          true,
+        );
+        return;
+      }
+      try {
+        const response = await request('api/config/devices', {
+          id: device.id,
+          screenId: select.value || null,
+          refresh: refresh.valueAsNumber,
+        });
+        devices = (await response.json()).devices;
+        renderDevices();
+        message(
+          $('device-status'),
+          'Device saved. It will update on its next wake.',
+        );
+      } catch (error) {
+        message($('device-status'), error.message, true);
+      }
+    });
+    remove.addEventListener('click', async () => {
+      if (!confirm(`Remove ${device.id}? It can enroll again if it is reset.`))
+        return;
+      try {
+        const response = await request('api/config/remove-device', {
+          id: device.id,
+        });
+        devices = (await response.json()).devices;
+        renderDevices();
+        message($('device-status'), 'Device removed.');
+      } catch (error) {
+        message($('device-status'), error.message, true);
+      }
+    });
+    container.append(row);
+  }
+}
+
+async function loadDevices() {
+  try {
+    const response = await request('api/config/devices');
+    devices = (await response.json()).devices;
+    renderDevices();
+    message(
+      $('device-status'),
+      devices.length
+        ? `${devices.length} device(s)`
+        : 'No devices connected yet.',
+    );
+  } catch (error) {
+    message(
+      $('device-status'),
+      `Could not load devices: ${error.message}`,
+      true,
+    );
+  }
+}
+$('reload-devices').addEventListener('click', loadDevices);
 $('screens').addEventListener('click', updateLinks);
 window.addEventListener('beforeunload', (event) => {
   if (dirty) {
@@ -352,10 +533,11 @@ async function initialize() {
     const response = await request('api/config/screens');
     screens = (await response.json()).screenConfigs;
     savedIds = new Set(screens.map((screen) => screen.screenId));
-    $('workspace').hidden = false;
+    $('workspace').hidden = currentSection !== 'screens';
     selectScreen(screens.length ? 0 : -1);
     updateLinks();
     message($('status'), 'All changes saved');
+    await loadDevices();
     await loadCalendars();
   } catch (error) {
     message(
