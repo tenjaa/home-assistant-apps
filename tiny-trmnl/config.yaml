@@ -12,7 +12,6 @@ ports:
 ports_description:
   8080/tcp: "TRMNL device and image server"
 ingress: true
-ingress_port: 8099
 panel_icon: mdi:monitor-dashboard
 map:
   - share:rw
