@@ -4,12 +4,14 @@ import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod';
 import type { ScreenConfig } from './config.ts';
 import { type DeviceStore, normalizeDeviceId } from './devices.ts';
+import { officialFirmwareUpdate } from './firmware.ts';
 
 interface DeviceApiServices {
   devices: DeviceStore;
   baseUrl: string;
   getScreens(): ScreenConfig[];
   getImage(id: string): Buffer | undefined;
+  firmwareUpdate?: typeof officialFirmwareUpdate;
 }
 
 export function createDeviceApi(services: DeviceApiServices): Hono {
@@ -44,7 +46,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     });
   });
 
-  app.get('/api/display', (c) => {
+  app.get('/api/display', async (c) => {
     const id = normalizeDeviceId(c.req.header('id'));
     const token = c.req.header('access-token');
     const device =
@@ -96,13 +98,17 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     )
       ? new URL(c.req.url).origin
       : services.baseUrl.replace(/\/+$/, '');
+    const firmwareUrl = await (
+      services.firmwareUpdate ?? officialFirmwareUpdate
+    )(c.req.header('model') ?? null, c.req.header('fw-version') ?? null);
     return c.json({
       status: 0,
       image_url: `${baseUrl}/api/device-image/${encodeURIComponent(device.id)}/${cached.filename}.png`,
       filename: cached.filename,
       refresh_rate: device.refresh,
       reset_firmware: false,
-      update_firmware: false,
+      update_firmware: !!firmwareUrl,
+      firmware_url: firmwareUrl ?? null,
       special_function: 'none',
       temperature_profile: 'default',
     });

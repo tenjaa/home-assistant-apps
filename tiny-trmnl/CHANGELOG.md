@@ -1,5 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
+## Unreleased
+
+- Automatically offer official production firmware updates to supported TRMNL OG and X devices when a configured screen is available, including at night. Unknown versions and unavailable releases are skipped.
+
 ## 0.0.16
 
 - Update Node.js and ImageMagick
