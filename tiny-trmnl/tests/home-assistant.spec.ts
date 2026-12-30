@@ -1,9 +1,100 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { mock } from 'node:test';
 import { expect, test } from '@playwright/test';
+import { loadRuntimeConfig } from '../src/config.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
 
 test.afterEach(() => mock.restoreAll());
+
+test('nighttime helper is optional and configurable in add-on options', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-options-'));
+  try {
+    const options = {
+      baseUrl: 'http://example.test',
+      ha: { baseUrl: 'http://home-assistant', token: '' },
+    };
+    const write = (value: unknown) =>
+      writeFileSync(join(dir, 'options.json'), JSON.stringify(value));
+    write(options);
+    expect(loadRuntimeConfig(dir).appConfig.ha.nighttimeEntity).toBeUndefined();
+    write({
+      ...options,
+      ha: { ...options.ha, nighttimeEntity: 'input_boolean.night' },
+    });
+    expect(loadRuntimeConfig(dir).appConfig.ha.nighttimeEntity).toBe(
+      'input_boolean.night',
+    );
+    write({ ...options, ha: { ...options.ha, nighttimeEntity: 'invalid' } });
+    expect(() => loadRuntimeConfig(dir)).toThrow('ha.nighttimeEntity');
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test('nighttime sleep follows the helper last_changed across restarts and the eight-hour boundary', async () => {
+  const start = Date.parse('2026-12-30T20:00:00Z');
+  let now = start;
+  mock.method(Date, 'now', () => now);
+  const fetchMock = mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      state: 'on',
+      last_changed: '2026-12-30T21:00:00+01:00',
+    }),
+  );
+  const api = new HomeAssistantApi('http://home-assistant', 'test-token');
+  expect(await api.nighttimeSleepSeconds('input_boolean.night')).toBe(28800);
+  now += 7 * 3600000 + 3599500;
+  expect(
+    await new HomeAssistantApi(
+      'http://home-assistant',
+      'test-token',
+    ).nighttimeSleepSeconds('input_boolean.night'),
+  ).toBe(1);
+  now += 500;
+  expect(
+    await api.nighttimeSleepSeconds('input_boolean.night'),
+  ).toBeUndefined();
+  const [url, options] = fetchMock.mock.calls[0]?.arguments ?? [];
+  expect(url).toBe('http://home-assistant/api/states/input_boolean.night');
+  expect(options?.headers).toEqual({ Authorization: 'Bearer test-token' });
+  expect(options?.signal).toBeInstanceOf(AbortSignal);
+});
+
+test('nighttime helper failures and invalid states fall back to normal refresh', async () => {
+  mock.method(Date, 'now', () => Date.parse('2026-12-30T20:00:00Z'));
+  const responses: (() => Response)[] = [
+    () => new Response('Not found', { status: 404 }),
+    () => new Response('Unavailable', { status: 503 }),
+    () => Response.json({ state: 'off', last_changed: '2026-12-30T19:00:00Z' }),
+    () =>
+      Response.json({
+        state: 'unavailable',
+        last_changed: '2026-12-30T19:00:00Z',
+      }),
+    () =>
+      Response.json({ state: 'unknown', last_changed: '2026-12-30T19:00:00Z' }),
+    () => Response.json({ state: 'on', last_changed: 'invalid' }),
+    () => Response.json({ state: 'on', last_changed: '2026-12-30T20:00:01Z' }),
+    () => Response.json({ state: 'on' }),
+    () => new Response('not JSON'),
+    () => {
+      throw new TypeError('network failure');
+    },
+  ];
+  mock.method(globalThis, 'fetch', async () => {
+    const response = responses.shift();
+    if (!response) throw new Error('Unexpected request');
+    return response();
+  });
+  const api = new HomeAssistantApi('http://home-assistant', '');
+  for (let i = 0; i < 10; i++)
+    expect(
+      await api.nighttimeSleepSeconds('input_boolean.night'),
+    ).toBeUndefined();
+});
 
 test('calendar requests retry server errors with exponential backoff and preserve request options', async () => {
   const calls: { time: number; url: string; options?: RequestInit }[] = [];

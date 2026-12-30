@@ -2,6 +2,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as z from 'zod';
 
 const CALENDAR_RETRY_DELAYS = [500, 1000, 2000];
+const NIGHTTIME_DURATION_MS = 8 * 60 * 60 * 1000;
+
+const ZodEntityState = z.object({
+  state: z.string(),
+  last_changed: z.iso.datetime({ offset: true }),
+});
 
 const ZodCalendars = z.array(
   z.object({ entity_id: z.string(), name: z.string() }),
@@ -25,6 +31,31 @@ export class HomeAssistantApi {
   constructor(baseUrl: string, token: string) {
     this.baseUrl = baseUrl;
     this.token = token;
+  }
+
+  async nighttimeSleepSeconds(entityId: string): Promise<number | undefined> {
+    try {
+      const res = await fetch(
+        `${this.baseUrl}/api/states/${encodeURIComponent(entityId)}`,
+        {
+          headers: { Authorization: `Bearer ${this.token}` },
+          signal: AbortSignal.timeout(3000),
+        },
+      );
+      if (!res.ok) {
+        await res.body?.cancel();
+        return undefined;
+      }
+      const state = ZodEntityState.parse(await res.json());
+      const now = Date.now();
+      const changed = Date.parse(state.last_changed);
+      if (state.state !== 'on' || !Number.isFinite(changed) || changed > now)
+        return undefined;
+      const remaining = changed + NIGHTTIME_DURATION_MS - now;
+      return remaining > 0 ? Math.ceil(remaining / 1000) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async fetchCalendars(): Promise<z.infer<typeof ZodCalendars>> {
