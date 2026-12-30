@@ -1,4 +1,27 @@
 const $ = (id) => document.getElementById(id);
+const themeKey = 'tiny-trmnl-theme';
+const themeControl = $('theme');
+
+function applyTheme(value) {
+  const theme = ['light', 'dark'].includes(value) ? value : 'auto';
+  document.documentElement.dataset.theme = theme;
+  themeControl.value = theme;
+}
+
+try {
+  applyTheme(localStorage.getItem(themeKey));
+} catch {
+  applyTheme('auto');
+}
+themeControl.addEventListener('change', () => {
+  applyTheme(themeControl.value);
+  try {
+    localStorage.setItem(themeKey, themeControl.value);
+  } catch {
+    // Appearance still works for this page when storage is unavailable.
+  }
+});
+
 const form = $('form');
 let screens = [];
 let savedIds = new Set();
