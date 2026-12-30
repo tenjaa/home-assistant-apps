@@ -12,7 +12,7 @@ import {
 import { DeviceStore } from '../src/devices.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
 import { createHttpApps } from '../src/http.ts';
-import { createManagementApp } from '../src/management.ts';
+import { createManagementApp, customServerUrl } from '../src/management.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
 
 const initialScreen: ScreenConfig = {
@@ -31,6 +31,7 @@ let calendarFailure: boolean;
 let saveFailure: boolean;
 let previewed: ScreenConfig | undefined;
 let devices: DeviceStore;
+let deviceBaseUrl: string;
 
 test.beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'tiny-trmnl-management-'));
@@ -38,6 +39,9 @@ test.beforeAll(async () => {
   devices = new DeviceStore(join(directory, 'devices.json'));
   const services: Parameters<typeof createManagementApp>[0] = {
     screensPath: join(directory, 'screens.json'),
+    get baseUrl() {
+      return deviceBaseUrl;
+    },
     getScreens: () => screens,
     validateScreen: (screen) => factory.validateScreenConfig(screen),
     saveScreens: async (next) => {
@@ -94,6 +98,7 @@ test.beforeEach(() => {
   calendarFailure = false;
   saveFailure = false;
   previewed = undefined;
+  deviceBaseUrl = 'http://localhost:8080';
 });
 
 test.afterAll(async () => {
@@ -204,6 +209,61 @@ test('assigns a matching screen to an enrolled device', async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
   await device.getByRole('button', { name: 'Remove device' }).click();
   await expect(page.locator('.device-row')).toHaveCount(0);
+});
+
+test('only accepts configured device server origins', () => {
+  for (const [input, expected] of [
+    ['http://192.168.1.10:12345/', 'http://192.168.1.10:12345'],
+    ['https://display.example', 'https://display.example'],
+    ['http://[2001:db8::1]:8000', 'http://[2001:db8::1]:8000'],
+    [undefined, null],
+    ['not a URL', null],
+    ['http://localhost:8080', null],
+    ['http://foo.localhost.:8080', null],
+    ['http://127.1:8080', null],
+    ['http://[::1]:8080', null],
+    ['http://[::ffff:127.0.0.1]:8080', null],
+    ['http://0.0.0.0:8080', null],
+    ['http://[::]:8080', null],
+    ['http://example.test/api/hassio_ingress/token', null],
+    ['http://example.test/api', null],
+    ['http://example.test/?a=b', null],
+    ['http://user:pass@example.test', null],
+    ['ftp://example.test', null],
+  ] as const) {
+    expect(customServerUrl(input), String(input)).toBe(expected);
+  }
+});
+
+test('shows only the configured custom server origin through ingress', async ({
+  page,
+}) => {
+  deviceBaseUrl = 'http://192.168.1.10:12345/';
+  await page.goto(`${baseURL}api/hassio_ingress/test-token/`);
+  await page.getByRole('button', { name: 'Devices', exact: true }).click();
+  const url = page.getByLabel('Custom server URL');
+  await expect(url).toHaveValue('http://192.168.1.10:12345');
+  await expect(url).toHaveAttribute('readonly', '');
+  await expect(page.locator('#custom-server-url-status')).toContainText(
+    'published Network port',
+  );
+
+  deviceBaseUrl = 'http://localhost:8080';
+  await page.getByRole('button', { name: 'Refresh devices' }).click();
+  await expect(url).toBeHidden();
+  await expect(page.locator('#custom-server-url-status')).toContainText(
+    'Set baseUrl',
+  );
+
+  deviceBaseUrl = 'http://192.168.1.10:4321';
+  await page.getByRole('button', { name: 'Refresh devices' }).click();
+  await expect(url).toHaveValue('http://192.168.1.10:4321');
+  await page.route('**/api/config/devices', (route) => route.abort());
+  await page.getByRole('button', { name: 'Refresh devices' }).click();
+  await expect(url).toBeHidden();
+  await expect(page.locator('#custom-server-url-status')).toContainText(
+    'Refresh devices to retry',
+  );
 });
 
 test('calendar discovery failure allows manual entry and retry', async ({

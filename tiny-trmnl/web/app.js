@@ -31,6 +31,7 @@ let dirty = false;
 let busy = false;
 let previewVersion = 0;
 let devices = [];
+let deviceLoadVersion = 0;
 let currentSection = 'screens';
 
 function showSection(section) {
@@ -524,9 +525,23 @@ function renderDevices() {
 }
 
 async function loadDevices() {
+  const version = ++deviceLoadVersion;
+  $('custom-server-url').value = '';
+  $('custom-server-url').hidden = true;
+  message($('custom-server-url-status'), 'Loading custom server URL...');
   try {
     const response = await request('api/config/devices');
-    devices = (await response.json()).devices;
+    const result = await response.json();
+    if (version !== deviceLoadVersion) return;
+    devices = result.devices;
+    $('custom-server-url').value = result.customServerUrl || '';
+    $('custom-server-url').hidden = !result.customServerUrl;
+    message(
+      $('custom-server-url-status'),
+      result.customServerUrl
+        ? 'Configured baseUrl, also used for device image URLs. Ensure it is reachable from your device and its port matches the published Network port.'
+        : 'Custom server URL unavailable. Set baseUrl in the add-on Configuration to a device-reachable server origin, including the published Network port if needed, without /api or an ingress path. This also configures device image URLs. Restart the add-on.',
+    );
     renderDevices();
     message(
       $('device-status'),
@@ -535,6 +550,14 @@ async function loadDevices() {
         : 'No devices connected yet.',
     );
   } catch (error) {
+    if (version !== deviceLoadVersion) return;
+    $('custom-server-url').value = '';
+    $('custom-server-url').hidden = true;
+    message(
+      $('custom-server-url-status'),
+      'Custom server URL unavailable. Refresh devices to retry.',
+      true,
+    );
     message(
       $('device-status'),
       `Could not load devices: ${error.message}`,

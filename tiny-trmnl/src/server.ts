@@ -73,6 +73,7 @@ for (const screen of screenConfigs) {
 const { publicApp, ingressApp } = createHttpApps(
   {
     screensPath,
+    baseUrl: appConfig.baseUrl,
     getScreens: () => screenConfigs,
     validateScreen: (screen) => pluginFactory.validateScreenConfig(screen),
     saveScreens: applyScreenConfigs,

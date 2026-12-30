@@ -6,12 +6,40 @@ import { type DeviceStore, normalizeDeviceId } from './devices.ts';
 
 interface ManagementServices {
   screensPath: string;
+  baseUrl?: string;
   getScreens(): ScreenConfig[];
   validateScreen(screen: ScreenConfig): void;
   saveScreens(screens: ScreenConfig[]): Promise<void>;
   preview(screen: ScreenConfig): Promise<string>;
   getCalendars(): Promise<{ entity_id: string; name: string }[]>;
   devices: DeviceStore;
+}
+
+export function customServerUrl(baseUrl: string | undefined): string | null {
+  try {
+    if (!baseUrl) return null;
+    const url = new URL(baseUrl);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host === '[::]' ||
+      host === '[::1]' ||
+      /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]+\]$/.test(host)
+    )
+      return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
 }
 
 function errorMessage(error: unknown): string {
@@ -66,7 +94,10 @@ export function createManagementApp(services: ManagementServices): Hono {
     c.json({ screenConfigs: services.getScreens() }),
   );
   app.get('/api/config/devices', (c) =>
-    c.json({ devices: services.devices.list() }),
+    c.json({
+      devices: services.devices.list(),
+      customServerUrl: customServerUrl(services.baseUrl),
+    }),
   );
   app.get('/api/config/devices/:id/logs', (c) => {
     const id = normalizeDeviceId(c.req.param('id'));

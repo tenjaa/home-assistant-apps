@@ -78,6 +78,9 @@
     <section id="devices-panel" class="panel devices-panel" aria-label="Device management" hidden>
       <div class="heading"><h2>Devices</h2><button id="reload-devices" type="button" class="secondary">Refresh devices</button></div>
       <p class="hint">Connect your device to this server using its Custom server setup. New devices enroll automatically; use a trusted network.</p>
+      <label for="custom-server-url">Custom server URL</label>
+      <input id="custom-server-url" type="text" readonly hidden>
+      <p id="custom-server-url-status" class="hint" role="status">Loading custom server URL...</p>
       <p id="device-status" role="status">Loading devices...</p>
       <div id="devices"></div>
     </section>
