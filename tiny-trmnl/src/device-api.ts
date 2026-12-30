@@ -12,6 +12,7 @@ interface DeviceApiServices {
   getScreens(): ScreenConfig[];
   getImage(id: string): Buffer | undefined;
   firmwareUpdate?(headers: Headers): string | undefined;
+  getNighttimeSleepSeconds?(): Promise<number | undefined>;
 }
 
 export function createDeviceApi(services: DeviceApiServices): Hono {
@@ -47,7 +48,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     });
   });
 
-  app.get('/api/display', (c) => {
+  app.get('/api/display', async (c) => {
     const id = normalizeDeviceId(c.req.header('id'));
     const token = c.req.header('access-token');
     const device =
@@ -55,6 +56,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
       services.devices.enrollExisting(id, token, c.req.raw.headers);
     if (!device) return c.json({ status: 401 }, 401);
     services.devices.updateStatus(device, c.req.raw.headers);
+    const nighttimeSleep = await services.getNighttimeSleepSeconds?.();
     const screen = services
       .getScreens()
       .find((item) => item.screenId === device.screenId);
@@ -117,7 +119,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
       status: 0,
       image_url: `${baseUrl}/api/device-image/${encodeURIComponent(device.id)}/${cached.filename}.png`,
       filename: cached.filename,
-      refresh_rate: device.refresh,
+      refresh_rate: Math.max(device.refresh, nighttimeSleep ?? device.refresh),
       reset_firmware: false,
       update_firmware: !!firmwareUrl,
       firmware_url: firmwareUrl ?? null,

@@ -26,6 +26,7 @@ export interface AppConfig {
   ha: {
     baseUrl: string;
     token: string;
+    nighttimeEntity?: string;
   };
 }
 
@@ -34,6 +35,10 @@ const ZodAppConfig = z.object({
   ha: z.object({
     baseUrl: z.string().min(1),
     token: z.string(),
+    nighttimeEntity: z
+      .string()
+      .regex(/^[a-z0-9_]+\.[a-z0-9_]+$/)
+      .optional(),
   }),
 });
 

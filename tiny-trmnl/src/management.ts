@@ -39,17 +39,26 @@ export function createManagementApp(services: ManagementServices): Hono {
   }
   app.use('/api/config/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
-    // Browsers must not send configuration changes from another website.
     const origin = c.req.header('origin');
-    if (
-      c.req.method === 'POST' &&
-      origin &&
-      origin !== new URL(c.req.url).origin
-    ) {
-      return c.json(
-        { error: 'Cross-origin configuration requests are not allowed' },
-        403,
-      );
+    if (c.req.method === 'POST') {
+      if (!c.req.header('content-type')?.match(/^application\/json(?:\s*;|$)/i))
+        return c.json({ error: 'Expected application/json' }, 415);
+      if (origin) {
+        let allowed = false;
+        try {
+          const url = new URL(origin);
+          allowed =
+            (url.protocol === 'http:' || url.protocol === 'https:') &&
+            url.host === c.req.header('host');
+        } catch {
+          // Invalid origins are rejected below.
+        }
+        if (!allowed)
+          return c.json(
+            { error: 'Cross-origin configuration requests are not allowed' },
+            403,
+          );
+      }
     }
     await next();
   });

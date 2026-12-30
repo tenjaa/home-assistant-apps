@@ -1,7 +1,7 @@
 const CATALOG_URL = 'https://trmnl.com/api/firmware';
 const ARTIFACT_ORIGIN = 'https://trmnl-fw.s3.us-east-2.amazonaws.com';
-const REFRESH_INTERVAL_MS = 60_000;
-const MAX_AGE_MS = 90_000;
+const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const MAX_AGE_MS = 25 * 60 * 60 * 1000;
 
 type Model = 'og' | 'x';
 type Version = [number, number, number];

@@ -10,6 +10,7 @@ import type { ScreenConfig } from '../src/config.ts';
 import { createDeviceApi } from '../src/device-api.ts';
 import { DeviceStore } from '../src/devices.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
+import { createHttpApps } from '../src/http.ts';
 import { createManagementApp } from '../src/management.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
@@ -24,6 +25,100 @@ test('HTTP request logs include timestamps', async () => {
   expect(lines).toHaveLength(2);
   for (const line of lines)
     expect(line).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /);
+});
+
+test('nighttime extends device sleep without stopping content or changing firmware fields', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-nighttime-'));
+  try {
+    const devices = new DeviceStore(join(dir, 'devices.json'));
+    const screen: ScreenConfig = {
+      screenId: 'calendar',
+      refresh: 3600,
+      pluginId: 'calendar',
+      pluginConfig: {},
+      screenSize: { width: 800, height: 480 },
+    };
+    let image = Buffer.from('daytime');
+    let sleep: number | undefined;
+    let checks = 0;
+    const app = createDeviceApi({
+      devices,
+      baseUrl: 'http://example.test',
+      getScreens: () => [screen],
+      getImage: () => image,
+      getNighttimeSleepSeconds: async () => {
+        checks++;
+        return sleep;
+      },
+    });
+    const headers = {
+      ID: '12:34:56:78:90:ab',
+      'Access-Token': 'existing-token',
+      Model: 'og',
+      Width: '800',
+      Height: '480',
+    };
+    await app.request('/api/display', { headers });
+    devices.configure('12:34:56:78:90:AB', 'calendar', 900);
+    const display = async () =>
+      (await app.request('/api/display', { headers })).json();
+    const daytime = await display();
+    expect(daytime).toMatchObject({
+      status: 0,
+      refresh_rate: 900,
+      update_firmware: false,
+      reset_firmware: false,
+      special_function: 'none',
+    });
+    sleep = 15000;
+    image = Buffer.from('nighttime update');
+    const nighttime = await display();
+    expect(nighttime).toMatchObject({
+      status: 0,
+      refresh_rate: 15000,
+      update_firmware: false,
+      reset_firmware: false,
+      special_function: 'none',
+    });
+    expect(nighttime.filename).not.toBe(daytime.filename);
+    expect(
+      Buffer.from(
+        await (
+          await app.request(nighttime.image_url, { headers })
+        ).arrayBuffer(),
+      ),
+    ).toEqual(image);
+    for (const [remaining, expected] of [
+      [901, 901],
+      [900, 900],
+      [899, 900],
+      [1, 900],
+    ]) {
+      sleep = remaining;
+      expect((await display()).refresh_rate).toBe(expected);
+    }
+    sleep = 15000;
+    const checksBeforeUnauthorized = checks;
+    expect(
+      (
+        await app.request('/api/display', {
+          headers: { ...headers, 'Access-Token': 'wrong' },
+        })
+      ).status,
+    ).toBe(401);
+    expect(checks).toBe(checksBeforeUnauthorized);
+    devices.configure('12:34:56:78:90:AB', null, 900);
+    expect(await display()).toMatchObject({
+      status: 202,
+      refresh_rate: 900,
+    });
+    sleep = undefined;
+    expect(await display()).toMatchObject({ status: 202, refresh_rate: 900 });
+    devices.configure('12:34:56:78:90:AB', 'calendar', 900);
+    expect(await display()).toMatchObject({ status: 0, refresh_rate: 900 });
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test('enrolls devices that already have a token and preserves revocation', async () => {
@@ -370,7 +465,7 @@ test('bounds and authenticates stored device logs', async () => {
   }
 });
 
-test('renders device-sized PNGs through the actual image pipeline', async () => {
+test('serves generated images to devices, Alias plugins, and ingress', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-device-images-'));
   const liquid = new Liquid();
   liquid.renderFile = async () => '<html><body>Device screen</body></html>';
@@ -383,13 +478,34 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
   const orchestrator = new Orchestrator(liquid, factory);
   const devices = new DeviceStore(join(dir, 'devices.json'));
   const screens: ScreenConfig[] = [];
-  const app = createDeviceApi({
-    devices,
-    baseUrl: 'http://example.test',
-    getScreens: () => screens,
-    getImage: (id) => orchestrator.getScreen(id)?.image,
+  const { publicApp, ingressApp } = createHttpApps(
+    {
+      devices,
+      screensPath: '',
+      getScreens: () => screens,
+      validateScreen: () => {},
+      saveScreens: async () => {},
+      preview: async () => '',
+      getCalendars: async () => [],
+    },
+    {
+      devices,
+      baseUrl: 'http://localhost:8080',
+      getScreens: () => screens,
+      getImage: (id) => orchestrator.getScreen(id)?.image,
+    },
+    (id) => orchestrator.getScreen(id)?.html,
+  );
+  const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+    const instance = serve(
+      { fetch: publicApp.fetch, hostname: '127.0.0.1', port: 0 },
+      () => resolve(instance),
+    );
   });
   try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No TCP port');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
     for (const [model, width, height, id] of [
       ['og', 800, 480, '00:11:22:33:44:55'],
       ['x', 1872, 1404, '00:11:22:33:44:66'],
@@ -409,16 +525,19 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
         Width: String(width),
         Height: String(height),
       };
-      const setup = await (await app.request('/api/setup', { headers })).json();
+      const setup = await (
+        await fetch(`${baseUrl}/api/setup`, { headers })
+      ).json();
       devices.configure(id, model, 900);
       const auth = { ...headers, 'Access-Token': setup.api_key };
       const display = await (
-        await app.request('/api/display', { headers: auth })
+        await fetch(`${baseUrl}/api/display`, { headers: auth })
       ).json();
       expect(display.status).toBe(0);
-      const result = await app.request(new URL(display.image_url).pathname, {
-        headers: auth,
-      });
+      expect(new URL(display.image_url).origin).toBe(baseUrl);
+      const result = await fetch(display.image_url, { headers: auth });
+      expect(result.status).toBe(200);
+      expect(result.headers.get('content-type')).toBe('image/png');
       const png = Buffer.from(await result.arrayBuffer());
       expect(png.subarray(0, 8)).toEqual(
         Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -427,9 +546,22 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
       expect(png.readUInt32BE(20)).toBe(height);
       expect(png[24]).toBe(1);
       expect(png.length).toBeLessThan(model === 'og' ? 90000 : 750000);
+      const alias = await fetch(`${baseUrl}/api/image/${model}`);
+      expect(alias.status).toBe(200);
+      expect(alias.headers.get('content-type')).toBe('image/png');
+      expect(Buffer.from(await alias.arrayBuffer())).toEqual(png);
+      const ingress = await ingressApp.fetch(
+        new Request(`${baseUrl}/api/image/${model}`),
+        { incoming: { socket: { remoteAddress: '172.30.32.2' } } },
+      );
+      expect(ingress.status).toBe(200);
+      expect(Buffer.from(await ingress.arrayBuffer())).toEqual(png);
     }
   } finally {
     orchestrator.clearScreens();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     rmSync(dir, { recursive: true });
   }
 });

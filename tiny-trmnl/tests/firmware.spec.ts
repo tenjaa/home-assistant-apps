@@ -20,10 +20,12 @@ const catalog = [
     model: 'og_png',
     latest: '1.8.23',
     url: ogUrl,
-    versions: ['1.8.16', '1.8.17', '1.8.22', '1.8.23'].map((version) => ({
-      version,
-      url: `${origin}/trmnl_og/FW${version}.bin`,
-    })),
+    versions: ['1.7.8', '1.8.16', '1.8.17', '1.8.22', '1.8.23'].map(
+      (version) => ({
+        version,
+        url: `${origin}/trmnl_og/FW${version}.bin`,
+      }),
+    ),
   },
   {
     model: 'v2',
@@ -59,6 +61,7 @@ test('selects only newer, known, unambiguous stock model versions', async () => 
     await updates.refresh();
     expect(updates.getUpdate(headers('og', '1.8.17'))).toBe(ogUrl);
     expect(updates.getUpdate(headers('x', '1.8.16'))).toBe(xUrl);
+    expect(updates.getUpdate(headers('og', '1.7.8'))).toBeUndefined();
     expect(updates.getUpdate(headers('og', '1.8.16'))).toBeUndefined();
     expect(
       updates.getUpdate(new Headers({ Model: 'x', 'FW-Version': '1.8.16' })),
@@ -74,10 +77,60 @@ test('selects only newer, known, unambiguous stock model versions', async () => 
       `HEAD ${ogUrl}`,
       `HEAD ${xUrl}`,
     ]);
-    now = 90_001;
+    now = 24 * 60 * 60 * 1000 - 1;
+    expect(updates.getUpdate(headers('og', '1.8.17'))).toBe(ogUrl);
+    now = 25 * 60 * 60 * 1000 + 1;
     expect(updates.getUpdate(headers('og', '1.8.17'))).toBeUndefined();
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+test('refreshes daily, withdraws unavailable releases, and recovers on the next check', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalInterval = globalThis.setInterval;
+  let tick: (() => void) | undefined;
+  let interval = 0;
+  let checks = 0;
+  let online = true;
+  let now = 0;
+  globalThis.setInterval = ((callback: () => void, delay: number) => {
+    tick = callback;
+    interval = delay;
+    return { unref() {} } as unknown as NodeJS.Timeout;
+  }) as typeof setInterval;
+  globalThis.fetch = async (input) => {
+    checks++;
+    if (!online) throw new Error('offline');
+    return String(input) === catalogUrl
+      ? Response.json({ data: catalog })
+      : artifact();
+  };
+  try {
+    const updates = new FirmwareUpdates(() => now);
+    updates.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(interval).toBe(24 * 60 * 60 * 1000);
+    expect(checks).toBe(3);
+    now = interval - 1;
+    expect(updates.getUpdate(headers('og', '1.8.17'))).toBe(ogUrl);
+    expect(checks).toBe(3);
+    online = false;
+    now = interval;
+    tick?.();
+    expect(updates.getUpdate(headers('og', '1.8.17'))).toBeUndefined();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(checks).toBe(4);
+    expect(updates.getUpdate(headers('og', '1.8.17'))).toBeUndefined();
+    online = true;
+    now += interval;
+    tick?.();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(checks).toBe(7);
+    expect(updates.getUpdate(headers('og', '1.8.17'))).toBe(ogUrl);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.setInterval = originalInterval;
   }
 });
 
@@ -192,7 +245,7 @@ test('starts verification lazily and advertises a verified update on a later wak
   }
 });
 
-test('slow or offline firmware checks never block authenticated display or image responses', async () => {
+test('nighttime sleep and firmware updates coexist without blocking display or images', async () => {
   const dir = mkdtempSync(join(process.cwd(), 'firmware-test-'));
   const original = globalThis.fetch;
   let releaseCatalog: ((response: Response) => void) | undefined;
@@ -236,6 +289,7 @@ test('slow or offline firmware checks never block authenticated display or image
         },
       ],
       getImage: () => Buffer.from('image'),
+      getNighttimeSleepSeconds: async () => 15000,
       firmwareUpdate: (requestHeaders) => updates.getUpdate(requestHeaders),
     });
     const setup = await (
@@ -257,6 +311,7 @@ test('slow or offline firmware checks never block authenticated display or image
       ]);
       expect(display).toMatchObject({
         status: 0,
+        refresh_rate: 15000,
         update_firmware: expected,
         firmware_url: expected ? ogUrl : null,
         reset_firmware: false,
@@ -292,6 +347,7 @@ test('slow or offline firmware checks never block authenticated display or image
     ).json();
     expect(xDisplay).toMatchObject({
       status: 0,
+      refresh_rate: 15000,
       update_firmware: true,
       firmware_url: xUrl,
     });

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Automatically offer official production firmware updates to supported TRMNL OG and X devices when a configured screen is available, including at night. Unknown or ambiguous versions and unavailable releases are skipped; firmware checks run in the background.
+- Optionally use an on/off Home Assistant helper (`ha.nighttimeEntity`) to extend device sleep until at least eight hours after it turns on, without shortening the normal refresh interval. Content continues updating; unavailable helpers leave normal refresh behavior unchanged. Sleeping devices cannot wake early if the helper turns off. Devices without a compatible image keep their normal setup polling.
 
 ## 0.0.16
 
