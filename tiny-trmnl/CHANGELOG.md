@@ -1,7 +1,10 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
-## Unreleased
+## 0.0.17
 
+- Manage TRMNL OG and X devices locally, assign screens, configure refresh intervals, and view device logs.
+- Open the management interface through Home Assistant ingress; the previous direct management URL is no longer available. Existing device and image URLs continue to work.
+- Use a Home Assistant-inspired management interface with light and dark appearance options.
 - Automatically offer official production firmware updates to supported TRMNL OG and X devices when a configured screen is available, including at night. Unknown or ambiguous versions and unavailable releases are skipped; firmware checks run in the background.
 - Optionally use an on/off Home Assistant helper (`ha.nighttimeEntity`) to extend device sleep until at least eight hours after it turns on, without shortening the normal refresh interval. Content continues updating; unavailable helpers leave normal refresh behavior unchanged. Sleeping devices cannot wake early if the helper turns off. Devices without a compatible image keep their normal setup polling.
 
