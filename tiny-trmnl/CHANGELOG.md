@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Optionally use an on/off Home Assistant helper (`ha.nighttimeEntity`) to extend device sleep until eight hours after it turns on. Content continues updating; unavailable helpers leave normal refresh behavior unchanged. Sleeping devices cannot wake early if the helper turns off. Devices without a compatible image keep their normal setup polling.
+- Optionally use an on/off Home Assistant helper (`ha.nighttimeEntity`) to extend device sleep until at least eight hours after it turns on, without shortening the normal refresh interval. Content continues updating; unavailable helpers leave normal refresh behavior unchanged. Sleeping devices cannot wake early if the helper turns off. Devices without a compatible image keep their normal setup polling.
 
 ## 0.0.16
 

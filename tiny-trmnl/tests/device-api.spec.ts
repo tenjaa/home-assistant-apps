@@ -87,6 +87,16 @@ test('nighttime extends device sleep without stopping content or changing firmwa
         ).arrayBuffer(),
       ),
     ).toEqual(image);
+    for (const [remaining, expected] of [
+      [901, 901],
+      [900, 900],
+      [899, 900],
+      [1, 900],
+    ]) {
+      sleep = remaining;
+      expect((await display()).refresh_rate).toBe(expected);
+    }
+    sleep = 15000;
     const checksBeforeUnauthorized = checks;
     expect(
       (

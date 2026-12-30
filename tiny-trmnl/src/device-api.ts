@@ -102,7 +102,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
       status: 0,
       image_url: `${baseUrl}/api/device-image/${encodeURIComponent(device.id)}/${cached.filename}.png`,
       filename: cached.filename,
-      refresh_rate: nighttimeSleep ?? device.refresh,
+      refresh_rate: Math.max(device.refresh, nighttimeSleep ?? device.refresh),
       reset_firmware: false,
       update_firmware: false,
       special_function: 'none',
