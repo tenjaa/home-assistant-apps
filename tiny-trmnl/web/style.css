@@ -158,6 +158,27 @@ fieldset {
   padding: 10px 0 18px;
   margin-bottom: 18px;
 }
+.devices-panel {
+  margin-top: 20px;
+}
+.sections {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+.device-logs {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow-y: auto;
+  background: #f2f5f4;
+  padding: 12px;
+}
+.device-row {
+  border-top: 1px solid #d9e3df;
+  padding-top: 16px;
+  margin-top: 16px;
+}
 .actions {
   margin-top: 24px;
   flex-wrap: wrap;

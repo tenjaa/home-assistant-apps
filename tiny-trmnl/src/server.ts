@@ -1,18 +1,20 @@
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { logger } from 'hono/logger';
 import { Liquid } from 'liquidjs';
 import {
   loadRuntimeConfig,
   type ScreenConfig,
   writeScreenConfigs,
 } from './config.ts';
+import { createDeviceApi } from './device-api.ts';
+import { DeviceStore } from './devices.ts';
 import { HomeAssistantApi } from './home-assistant.ts';
 import { createManagementApp } from './management.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { CalendarCache } from './plugins/calendar-cache.ts';
 import { PluginFactory } from './plugins/plugin-factory.ts';
+import { requestLogger } from './request-logger.ts';
 
 // ── Load config ──────────────────────────────────────────────────────────────
 
@@ -25,6 +27,7 @@ const {
 console.log(`[config] Using data directory ${dataDir}`);
 console.log(`[config] Active screen config file ${screensPath}`);
 let screenConfigs = initialScreenConfigs;
+const devices = new DeviceStore(join(dataDir, 'devices.json'));
 
 // ── Orchestrator ─────────────────────────────────────────────────────────────
 
@@ -71,7 +74,7 @@ for (const screen of screenConfigs) {
 
 const app = new Hono();
 
-app.use(logger());
+app.use(requestLogger());
 
 app.route(
   '/',
@@ -82,6 +85,17 @@ app.route(
     saveScreens: applyScreenConfigs,
     preview: (screen) => orchestrator.preview(screen),
     getCalendars: () => homeAssistantApi.fetchCalendars(),
+    devices,
+  }),
+);
+
+app.route(
+  '/',
+  createDeviceApi({
+    devices,
+    baseUrl: appConfig.baseUrl,
+    getScreens: () => screenConfigs,
+    getImage: (id) => orchestrator.getScreen(id)?.image,
   }),
 );
 

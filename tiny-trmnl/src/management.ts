@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
+import * as z from 'zod';
 import { parseScreenConfigs, type ScreenConfig } from './config.ts';
+import { type DeviceStore, normalizeDeviceId } from './devices.ts';
 
 interface ManagementServices {
   screensPath: string;
@@ -9,6 +11,7 @@ interface ManagementServices {
   saveScreens(screens: ScreenConfig[]): Promise<void>;
   preview(screen: ScreenConfig): Promise<string>;
   getCalendars(): Promise<{ entity_id: string; name: string }[]>;
+  devices: DeviceStore;
 }
 
 function errorMessage(error: unknown): string {
@@ -53,6 +56,59 @@ export function createManagementApp(services: ManagementServices): Hono {
   app.get('/api/config/screens', (c) =>
     c.json({ screenConfigs: services.getScreens() }),
   );
+  app.get('/api/config/devices', (c) =>
+    c.json({ devices: services.devices.list() }),
+  );
+  app.get('/api/config/devices/:id/logs', (c) => {
+    const id = normalizeDeviceId(c.req.param('id'));
+    const device = id && services.devices.get(id);
+    if (!device) return c.json({ error: 'Device not found' }, 404);
+    return c.json({ logs: device.logs });
+  });
+  app.post('/api/config/devices', async (c) => {
+    try {
+      const body = z
+        .object({
+          id: z.string(),
+          screenId: z.string().nullable(),
+          refresh: z.int().min(60).max(86400),
+        })
+        .parse(await c.req.json());
+      const id = normalizeDeviceId(body.id);
+      const device = id && services.devices.get(id);
+      if (!id || !device) return c.json({ error: 'Device not found' }, 404);
+      if (body.screenId !== null) {
+        const screen = services
+          .getScreens()
+          .find((item) => item.screenId === body.screenId);
+        if (!screen) return c.json({ error: 'Screen not found' }, 400);
+        if (
+          screen.screenSize.width !== device.width ||
+          screen.screenSize.height !== device.height
+        )
+          return c.json(
+            { error: 'Screen dimensions must match the device' },
+            400,
+          );
+      }
+      services.devices.configure(id, body.screenId, body.refresh);
+      return c.json({ devices: services.devices.list() });
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
+  app.post('/api/config/remove-device', async (c) => {
+    try {
+      const body = z.object({ id: z.string() }).parse(await c.req.json());
+      const id = normalizeDeviceId(body.id);
+      if (!id || !services.devices.get(id))
+        return c.json({ error: 'Device not found' }, 404);
+      services.devices.remove(id);
+      return c.json({ devices: services.devices.list() });
+    } catch (error) {
+      return c.json({ error: errorMessage(error) }, 400);
+    }
+  });
   app.get('/api/config/calendars', async (c) => {
     try {
       return c.json({ calendars: await services.getCalendars() });

@@ -9,6 +9,7 @@ import {
   type ScreenConfig,
   writeScreenConfigs,
 } from '../src/config.ts';
+import { DeviceStore } from '../src/devices.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
 import { createManagementApp } from '../src/management.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
@@ -28,10 +29,12 @@ let screens: ScreenConfig[];
 let calendarFailure: boolean;
 let saveFailure: boolean;
 let previewed: ScreenConfig | undefined;
+let devices: DeviceStore;
 
 test.beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'tiny-trmnl-management-'));
   const factory = new PluginFactory(new HomeAssistantApi('http://unused', ''));
+  devices = new DeviceStore(join(directory, 'devices.json'));
   const app = createManagementApp({
     screensPath: join(directory, 'screens.json'),
     getScreens: () => screens,
@@ -52,6 +55,7 @@ test.beforeAll(async () => {
         { entity_id: 'calendar.work', name: 'Work' },
       ];
     },
+    devices,
   });
   server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const instance = serve(
@@ -139,6 +143,46 @@ test('manage multiple screens, preview drafts, persist and reload', async ({
   await expect(
     page.getByRole('link', { name: 'Display image' }),
   ).toHaveAttribute('href', 'api/image/kitchen');
+});
+
+test('assigns a matching screen to an enrolled device', async ({ page }) => {
+  const enrolled = devices.setup(
+    'AA:BB:CC:DD:EE:FF',
+    new Headers({ Model: 'og', Width: '800', Height: '480' }),
+  );
+  devices.addLogs(enrolled, [
+    {
+      receivedAt: '2026-01-01T12:00:00.000Z',
+      level: 'error',
+      message: 'Image download failed',
+    },
+  ]);
+  await page.goto(baseURL);
+  await page.getByRole('button', { name: 'Devices', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: 'Screen settings' }),
+  ).toBeHidden();
+  const device = page.locator('.device-row');
+  await expect(device).toContainText('AA:BB:CC:DD:EE:FF');
+  await device.getByRole('button', { name: 'Show device logs' }).click();
+  await expect(device.getByLabel('Device logs')).toContainText(
+    'Image download failed',
+  );
+  await device.getByLabel('Assigned screen').selectOption('daily-calendar');
+  await device.getByLabel('Device refresh interval (seconds)').fill('600');
+  await device.getByRole('button', { name: 'Save device' }).click();
+  await expect(page.locator('#device-status')).toContainText('Device saved');
+  await page.reload();
+  await page.getByRole('button', { name: 'Devices', exact: true }).click();
+  await expect(device.getByLabel('Assigned screen')).toHaveValue(
+    'daily-calendar',
+  );
+  await expect(
+    device.getByLabel('Device refresh interval (seconds)'),
+  ).toHaveValue('600');
+  page.on('dialog', (dialog) => dialog.accept());
+  await device.getByRole('button', { name: 'Remove device' }).click();
+  await expect(page.locator('.device-row')).toHaveCount(0);
 });
 
 test('calendar discovery failure allows manual entry and retry', async ({
