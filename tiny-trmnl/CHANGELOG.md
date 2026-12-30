@@ -1,8 +1,10 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
-## Unreleased
+## 0.0.18
 
 - Remove weather screens. Invalid plugin configurations remain visible in management and display an error screen.
+- Show the configured custom server URL on the Devices screen.
+- Improve screen safety by escaping calendar data, validating calendar identifiers, and limiting refresh intervals and screen sizes.
 
 ## 0.0.17
 
