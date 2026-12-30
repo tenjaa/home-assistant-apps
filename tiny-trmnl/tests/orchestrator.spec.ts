@@ -7,6 +7,54 @@ import { HomeAssistantApi } from '../src/home-assistant.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
 
+test('invalid plugin configurations produce error screens without blocking other screens', async () => {
+  const liquid = new Liquid();
+  liquid.renderFile = async (name, data) =>
+    `<html><body>${name}: ${data && 'errorMessage' in data ? data.errorMessage : 'ok'}</body></html>`;
+  const factory = new PluginFactory(new HomeAssistantApi('http://unused', ''));
+  const orchestrator = new Orchestrator(liquid, factory);
+  const config: ScreenConfig = {
+    screenId: 'old-weather',
+    pluginId: 'weather',
+    refresh: 3600,
+    pluginConfig: {},
+    screenSize: { width: 200, height: 100 },
+  };
+  try {
+    await orchestrator.attachScreen(config);
+    expect(orchestrator.getScreen('old-weather')?.html).toContain(
+      'Invalid screen configuration: Unknown plugin id weather',
+    );
+    expect(
+      orchestrator.getScreen('old-weather')?.image.byteLength,
+    ).toBeGreaterThan(0);
+
+    await orchestrator.replaceScreens([
+      config,
+      {
+        ...config,
+        screenId: 'broken-calendar',
+        pluginId: 'calendar',
+        pluginConfig: { calendars: [{ label: 'A', entity: 'invalid' }] },
+      },
+      {
+        ...config,
+        screenId: 'valid-calendar',
+        pluginId: 'calendar',
+        pluginConfig: { calendars: [] },
+      },
+    ]);
+    expect(orchestrator.getScreen('broken-calendar')?.html).toContain(
+      'Invalid screen configuration:',
+    );
+    expect(orchestrator.getScreen('valid-calendar')?.html).toContain(
+      'calendar: ok',
+    );
+  } finally {
+    orchestrator.clearScreens();
+  }
+});
+
 test('previews do not change active screens and replacement is committed only after successful generation and storage', async () => {
   const liquid = new Liquid();
   liquid.renderFile = async (name) => {

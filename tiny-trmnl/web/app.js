@@ -24,6 +24,7 @@ themeControl.addEventListener('change', () => {
 
 const form = $('form');
 let screens = [];
+let invalidScreens = new Map();
 let savedIds = new Set();
 let selected = -1;
 let calendars = [];
@@ -32,6 +33,39 @@ let busy = false;
 let previewVersion = 0;
 let devices = [];
 let currentSection = 'screens';
+
+function invalidScreen(screen) {
+  return screen && invalidScreens.get(screen.screenId);
+}
+
+function receiveScreens(result) {
+  screens = result.screenConfigs;
+  invalidScreens = new Map(Object.entries(result.invalidScreens || {}));
+  for (const [screenId] of invalidScreens) {
+    if (!screens.some((screen) => screen.screenId === screenId))
+      screens.push({ screenId });
+  }
+  for (const screen of screens) {
+    if (
+      !invalidScreen(screen) &&
+      (screen.pluginId !== 'calendar' ||
+        !Array.isArray(screen.pluginConfig?.calendars) ||
+        screen.pluginConfig.calendars.some(
+          (calendar) =>
+            !calendar ||
+            typeof calendar.entity !== 'string' ||
+            typeof calendar.label !== 'string',
+        ) ||
+        !screen.screenSize)
+    ) {
+      invalidScreens.set(screen.screenId, {
+        message: 'This screen has unsupported or invalid configuration fields.',
+        config: structuredClone(screen),
+      });
+    }
+  }
+  savedIds = new Set(screens.map((screen) => screen.screenId));
+}
 
 function showSection(section) {
   currentSection = section;
@@ -98,48 +132,46 @@ function renderList() {
     button.setAttribute('aria-current', String(index === selected));
     button.textContent = screen.screenId || 'Untitled screen';
     const detail = document.createElement('small');
-    detail.textContent = `${screen.pluginId} / ${screen.screenSize.width} x ${screen.screenSize.height}`;
+    const invalid = invalidScreen(screen);
+    button.classList.toggle('invalid-screen', !!invalid);
+    detail.textContent = invalid
+      ? 'Invalid screen'
+      : `${screen.pluginId} / ${screen.screenSize.width} x ${screen.screenSize.height}`;
     button.append(detail);
     button.addEventListener('click', () => selectScreen(index));
     $('screens').append(button);
   });
 }
 
-function pluginFields(screen) {
-  const isWeather = screen.pluginId === 'weather';
-  $('calendar-settings').hidden = screen.pluginId !== 'calendar';
-  $('weather-settings').hidden = !isWeather;
-  for (const name of ['locationName', 'latitude', 'longitude', 'timezone']) {
-    form.elements.namedItem(name).disabled = !isWeather;
-    form.elements.namedItem(name).required = isWeather && name !== 'timezone';
-  }
-}
-
 function selectScreen(index) {
   selected = index;
   invalidatePreview();
   const screen = screens[index];
+  const invalid = invalidScreen(screen);
   $('editor').hidden = !screen;
-  $('preview-panel').hidden = !screen;
+  $('preview-panel').hidden = !screen || !!invalid;
+  form.hidden = !screen || !!invalid;
+  $('fields').disabled = busy || !!invalid;
+  $('invalid-screen').hidden = !invalid;
+  $('invalid-message').textContent = invalid?.message || '';
+  $('invalid-config').textContent = invalid
+    ? JSON.stringify(invalid.config, null, 2)
+    : '';
   renderList();
-  if (!screen) return;
+  if (!screen || invalid) return;
   for (const name of ['screenId', 'pluginId', 'refresh']) {
     form.elements.namedItem(name).value = screen[name];
   }
   for (const name of ['width', 'height']) {
     form.elements.namedItem(name).value = screen.screenSize[name];
   }
-  for (const name of ['locationName', 'latitude', 'longitude', 'timezone']) {
-    form.elements.namedItem(name).value = screen.pluginConfig[name] ?? '';
-  }
-  pluginFields(screen);
   renderCalendars();
 }
 
 function renderCalendars() {
   $('calendars').replaceChildren();
   const screen = screens[selected];
-  if (screen?.pluginId !== 'calendar') return;
+  if (screen?.pluginId !== 'calendar' || invalidScreen(screen)) return;
   screen.pluginConfig.calendars.forEach((calendar, index) => {
     const row = document.createElement('div');
     row.className = 'calendar-row';
@@ -216,31 +248,11 @@ function renderCalendars() {
 form.addEventListener('input', (event) => {
   const screen = screens[selected];
   const input = event.target;
-  if (!screen || !input.name) return;
+  if (!screen || invalidScreen(screen) || !input.name) return;
   const value = input.type === 'number' ? input.valueAsNumber : input.value;
   if (['width', 'height'].includes(input.name))
     screen.screenSize[input.name] = value;
-  else if (
-    ['locationName', 'latitude', 'longitude', 'timezone'].includes(input.name)
-  ) {
-    if (input.name === 'timezone' && !value)
-      delete screen.pluginConfig.timezone;
-    else screen.pluginConfig[input.name] = value;
-  } else if (input.name === 'pluginId') {
-    screen.pluginId = value;
-    screen.pluginConfig =
-      value === 'calendar'
-        ? { calendars: [] }
-        : value === 'weather'
-          ? {
-              locationName: 'Hannover, Germany',
-              latitude: 52.3759,
-              longitude: 9.732,
-              timezone: 'Europe/Berlin',
-            }
-          : {};
-    selectScreen(selected);
-  } else screen[input.name] = value;
+  else screen[input.name] = value;
   changed();
   renderList();
 });
@@ -260,17 +272,17 @@ $('add').addEventListener('click', () => {
   selectScreen(screens.length - 1);
 });
 $('delete').addEventListener('click', () => {
-  if (
-    !confirm(
-      `Delete "${screens[selected].screenId}"? This takes effect when you save.`,
-    )
-  )
+  const screen = screens[selected];
+  if (!screen || busy) return;
+  if (!confirm(`Delete "${screen.screenId}"? This takes effect when you save.`))
     return;
   screens.splice(selected, 1);
+  invalidScreens.delete(screen.screenId);
   changed();
   selectScreen(Math.min(selected, screens.length - 1));
 });
 $('add-calendar').addEventListener('click', () => {
+  if (!screens[selected] || invalidScreen(screens[selected])) return;
   screens[selected].pluginConfig.calendars.push({ entity: '', label: 'A' });
   changed();
   renderCalendars();
@@ -303,7 +315,7 @@ $('reload-calendars').addEventListener('click', loadCalendars);
 
 function resizePreview() {
   const screen = screens[selected];
-  if (!screen || $('preview').hidden) return;
+  if (!screen || invalidScreen(screen) || $('preview').hidden) return;
   const scale = Math.min(
     1,
     $('preview-container').clientWidth / screen.screenSize.width,
@@ -317,6 +329,7 @@ new ResizeObserver(resizePreview).observe($('preview-container'));
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (!screens[selected] || invalidScreen(screens[selected])) return;
   const version = ++previewVersion;
   const screen = structuredClone(screens[selected]);
   message($('preview-status'), 'Rendering preview...');
@@ -341,13 +354,18 @@ form.addEventListener('submit', async (event) => {
 
 function setBusy(value) {
   busy = value;
-  $('fields').disabled = value;
+  $('fields').disabled = value || !!invalidScreen(screens[selected]);
   for (const id of ['add', 'delete', 'save']) $(id).disabled = value;
   renderList();
 }
 
 $('save').addEventListener('click', async () => {
-  if (selected >= 0 && !form.reportValidity()) return;
+  if (
+    selected >= 0 &&
+    !invalidScreen(screens[selected]) &&
+    !form.reportValidity()
+  )
+    return;
   setBusy(true);
   message(
     $('status'),
@@ -355,13 +373,14 @@ $('save').addEventListener('click', async () => {
   );
   try {
     const response = await request('api/config/screens', {
-      screenConfigs: screens,
+      screenConfigs: screens.map((screen) =>
+        invalidScreen(screen) ? invalidScreen(screen).config : screen,
+      ),
     });
-    screens = (await response.json()).screenConfigs;
-    savedIds = new Set(screens.map((screen) => screen.screenId));
+    receiveScreens(await response.json());
     dirty = false;
     renderDevices();
-    selectScreen(selected);
+    selectScreen(Math.min(selected, screens.length - 1));
     message(
       $('status'),
       'All screens saved. Displays will receive the changes on their next request.',
@@ -403,8 +422,8 @@ function renderDevices() {
     for (const screen of screens) {
       if (
         savedIds.has(screen.screenId) &&
-        screen.screenSize.width === device.width &&
-        screen.screenSize.height === device.height
+        screen.screenSize?.width === device.width &&
+        screen.screenSize?.height === device.height
       )
         select.add(new Option(screen.screenId, screen.screenId));
     }
@@ -554,8 +573,7 @@ window.addEventListener('beforeunload', (event) => {
 async function initialize() {
   try {
     const response = await request('api/config/screens');
-    screens = (await response.json()).screenConfigs;
-    savedIds = new Set(screens.map((screen) => screen.screenId));
+    receiveScreens(await response.json());
     $('workspace').hidden = currentSection !== 'screens';
     selectScreen(screens.length ? 0 : -1);
     updateLinks();

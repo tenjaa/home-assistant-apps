@@ -37,42 +37,42 @@
       </aside>
       <section id="editor" class="panel" hidden aria-label="Screen settings">
         <div class="heading"><h2>Screen settings</h2><button id="delete" type="button" class="danger">Delete screen</button></div>
+        <section id="invalid-screen" hidden aria-label="Invalid screen configuration">
+          <h3 class="error">Invalid screen</h3>
+          <p id="invalid-message" class="error"></p>
+          <p class="hint">This screen cannot be edited or previewed. Its original configuration is preserved when saving other screens. To remove it, select Delete screen, then save.</p>
+          <p class="hint">Saved screen links show the generated error image and HTML. Devices with matching dimensions can still use this screen.</p>
+          <h3>Original configuration</h3>
+          <pre id="invalid-config"></pre>
+        </section>
         <form id="form">
           <fieldset id="fields">
             <label>Screen ID<input name="screenId" required placeholder="kitchen-calendar"></label>
             <p class="hint">A unique ID used in the display's image and HTML URLs.</p>
             <div class="grid">
-              <label>Content<select name="pluginId" aria-label="Content"><option value="calendar">Calendar</option><option value="weather">Weather</option></select></label>
-              <label>Refresh interval (seconds)<input name="refresh" type="number" min="1" step="1" required></label>
-              <label>Width (pixels)<input name="width" type="number" min="1" step="1" required></label>
-              <label>Height (pixels)<input name="height" type="number" min="1" step="1" required></label>
+              <label>Content<select name="pluginId" aria-label="Content"><option value="calendar">Calendar</option></select></label>
+              <label>Refresh interval (seconds)<input name="refresh" type="number" min="1" max="2147483" step="1" required></label>
+              <label>Width (pixels)<input name="width" type="number" min="1" max="8192" step="1" required></label>
+              <label>Height (pixels)<input name="height" type="number" min="1" max="8192" step="1" required></label>
             </div>
-            <section id="calendar-settings" hidden>
+            <p class="hint">Maximum screen size: 8192 pixels per side and 16,777,216 pixels total.</p>
+            <section id="calendar-settings">
               <div class="heading"><h3>Calendars</h3><button id="reload-calendars" type="button" class="secondary">Reload calendars</button></div>
               <p id="calendar-status" role="status"></p>
               <div id="calendars"></div>
               <button id="add-calendar" type="button" class="secondary">Add calendar</button>
               <p class="hint">Choose available Home Assistant calendars, or enter an entity ID manually. Each calendar uses a one-character label.</p>
             </section>
-            <section id="weather-settings" hidden>
-              <h3>Weather location</h3>
-              <label>Location name<input name="locationName"></label>
-              <div class="grid">
-                <label>Latitude<input name="latitude" type="number" step="any"></label>
-                <label>Longitude<input name="longitude" type="number" step="any"></label>
-              </div>
-              <label>Timezone (optional)<input name="timezone" placeholder="Europe/Berlin"></label>
-            </section>
             <div class="actions"><button type="submit" class="secondary">Update preview</button><span class="hint">Preview does not save your changes.</span></div>
           </fieldset>
         </form>
+        <p id="endpoints" hidden><a id="image-link" href="api/image/" target="_blank" rel="noopener">Display image</a> &middot; <a id="html-link" href="api/html/" target="_blank" rel="noopener">Rendered HTML</a></p>
       </section>
       <section id="preview-panel" class="panel" hidden aria-label="Screen preview">
         <div class="heading"><h2>Preview</h2><span id="resolution" class="hint"></span></div>
         <p id="preview-status" role="status">Select Update preview to render this screen.</p>
         <div id="preview-container"><div id="preview-size"><iframe id="preview" title="Screen preview" sandbox="" hidden></iframe></div></div>
         <p class="hint">HTML preview at your screen's dimensions. The display image is converted to monochrome when saved.</p>
-        <p id="endpoints" hidden><a id="image-link" href="api/image/" target="_blank" rel="noopener">Display image</a> &middot; <a id="html-link" href="api/html/" target="_blank" rel="noopener">Rendered HTML</a></p>
       </section>
     </main>
     <section id="devices-panel" class="panel devices-panel" aria-label="Device management" hidden>

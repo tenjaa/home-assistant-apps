@@ -117,6 +117,9 @@ test('manage multiple screens, preview drafts, persist and reload', async ({
   await expect(
     page.locator('select[name="pluginId"] option[value="quote"]'),
   ).toHaveCount(0);
+  await expect(
+    page.locator('select[name="pluginId"] option[value="weather"]'),
+  ).toHaveCount(0);
   await page.getByLabel('Screen ID', { exact: true }).fill('kitchen');
   await page.getByLabel('Content', { exact: true }).selectOption('calendar');
   await expect(page.getByText('2 calendars available')).toBeVisible();
@@ -233,18 +236,19 @@ test('calendar discovery failure allows manual entry and retry', async ({
   );
 });
 
-test('weather settings survive switching screens and failed saves remain editable', async ({
+test('calendar settings survive switching screens and failed saves remain editable', async ({
   page,
 }) => {
   await page.goto(baseURL);
-  await page.getByLabel('Content', { exact: true }).selectOption('weather');
-  await page.getByLabel('Location name').fill('Berlin');
-  await page.getByLabel('Latitude').fill('52.52');
-  await page.getByLabel('Longitude').fill('13.405');
-  await page.getByLabel('Timezone (optional)').fill('');
+  await page.getByRole('button', { name: 'Add calendar', exact: true }).click();
+  await page
+    .getByLabel('Calendar', { exact: true })
+    .selectOption('calendar.family');
   await page.getByRole('button', { name: 'Add screen', exact: true }).click();
   await page.getByRole('button', { name: 'daily-calendar' }).click();
-  await expect(page.getByLabel('Location name')).toHaveValue('Berlin');
+  await expect(page.getByLabel('Calendar', { exact: true })).toHaveValue(
+    'calendar.family',
+  );
   saveFailure = true;
   await page.getByRole('button', { name: 'Save all changes' }).click();
   await expect(page.locator('#status')).toContainText(
@@ -258,9 +262,7 @@ test('weather settings survive switching screens and failed saves remain editabl
   await page.getByRole('button', { name: 'Save all changes' }).click();
   await expect(page.locator('#status')).toContainText('All screens saved');
   expect(screens[0]?.pluginConfig).toEqual({
-    locationName: 'Berlin',
-    latitude: 52.52,
-    longitude: 13.405,
+    calendars: [{ entity: 'calendar.family', label: 'A' }],
   });
 });
 
@@ -305,7 +307,7 @@ test('configuration API validates plugin settings, duplicates and preview withou
   const save = await request.post(`${baseURL}api/config/screens`, { data: [] });
   expect(save.ok()).toBe(true);
   const get = await request.get(`${baseURL}api/config/screens`);
-  expect(await get.json()).toEqual({ screenConfigs: [] });
+  expect(await get.json()).toEqual({ screenConfigs: [], invalidScreens: {} });
   const crossOrigin = await request.post(`${baseURL}api/config/screens`, {
     data: [initialScreen],
     headers: { Origin: 'https://untrusted.example' },

@@ -1,26 +1,36 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Liquid } from 'liquidjs';
 import {
   loadRuntimeConfig,
+  loadScreenConfigs,
   type ScreenConfig,
   writeScreenConfigs,
 } from './config.ts';
 import { DeviceStore } from './devices.ts';
 import { HomeAssistantApi } from './home-assistant.ts';
 import { createHttpApps } from './http.ts';
+import { normalizeScreenConfigs } from './management.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { CalendarCache } from './plugins/calendar-cache.ts';
 import { PluginFactory } from './plugins/plugin-factory.ts';
 
 // ── Load config ──────────────────────────────────────────────────────────────
 
+let rawScreenConfigs: unknown[] = [];
 const {
   appConfig,
   dataDir,
   screenConfigs: initialScreenConfigs,
   screensPath,
-} = loadRuntimeConfig();
+} = loadRuntimeConfig(undefined, (path) => {
+  if (!existsSync(path)) loadScreenConfigs(path);
+  const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  const normalized = normalizeScreenConfigs(raw);
+  rawScreenConfigs = Array.isArray(raw) ? raw : [];
+  return normalized;
+});
 console.log(`[config] Using data directory ${dataDir}`);
 console.log(`[config] Active screen config file ${screensPath}`);
 let screenConfigs = initialScreenConfigs;
@@ -38,7 +48,6 @@ const pluginFactory = new PluginFactory(
   homeAssistantApi,
   new CalendarCache(join(dataDir, 'calendar-cache'), appConfig.ha.baseUrl),
 );
-
 const orchestrator = new Orchestrator(
   new Liquid({
     root: new URL('./../templates', import.meta.url).pathname,
@@ -49,15 +58,13 @@ const orchestrator = new Orchestrator(
 
 async function applyScreenConfigs(
   nextScreenConfigs: ScreenConfig[],
+  storedScreenConfigs: unknown[] = nextScreenConfigs,
 ): Promise<void> {
-  for (const screenConfig of nextScreenConfigs) {
-    pluginFactory.validateScreenConfig(screenConfig);
-  }
-
   await orchestrator.replaceScreens(nextScreenConfigs, () =>
-    writeScreenConfigs(screensPath, nextScreenConfigs),
+    writeScreenConfigs(screensPath, storedScreenConfigs),
   );
   screenConfigs = nextScreenConfigs;
+  rawScreenConfigs = storedScreenConfigs;
 }
 
 console.log(`Attaching ${screenConfigs.length} screen(s)...`);
@@ -74,6 +81,7 @@ const { publicApp, ingressApp } = createHttpApps(
   {
     screensPath,
     getScreens: () => screenConfigs,
+    getRawScreens: () => rawScreenConfigs,
     validateScreen: (screen) => pluginFactory.validateScreenConfig(screen),
     saveScreens: applyScreenConfigs,
     preview: (screen) => orchestrator.preview(screen),

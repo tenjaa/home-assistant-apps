@@ -207,6 +207,20 @@ fieldset {
 .error {
   color: var(--danger);
 }
+#screens button.invalid-screen {
+  border-color: var(--danger);
+}
+#screens button.invalid-screen small {
+  color: var(--danger);
+}
+#invalid-config {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 480px;
+  overflow-y: auto;
+  background: var(--page);
+  padding: 12px;
+}
 .calendar-row {
   border-bottom: 1px solid var(--divider);
   padding: 8px 0 16px;

@@ -1,5 +1,9 @@
 <!-- https://contributors.home-assistant.io/apps/guides/presentation/#changelog -->
 
+## Unreleased
+
+- Remove weather screens. Invalid plugin configurations remain visible in management and display an error screen.
+
 ## 0.0.17
 
 - Manage TRMNL OG and X devices locally, assign screens, configure refresh intervals, and view device logs.

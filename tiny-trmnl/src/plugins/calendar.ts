@@ -1,5 +1,9 @@
 import * as z from 'zod';
-import type { CalendarEvent, HomeAssistantApi } from '../home-assistant.ts';
+import {
+  type CalendarEvent,
+  type HomeAssistantApi,
+  ZodCalendarEntityId,
+} from '../home-assistant.ts';
 import { CalendarCache, calendarEventsSchema } from './calendar-cache.ts';
 import type { Plugin } from './plugin-factory.ts';
 
@@ -186,7 +190,7 @@ export const ZodCalendarPluginConfig = z.object({
   calendars: z.array(
     z.object({
       label: z.string().length(1),
-      entity: z.string(),
+      entity: ZodCalendarEntityId,
     }),
   ),
 });
