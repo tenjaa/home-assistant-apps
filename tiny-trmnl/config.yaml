@@ -10,8 +10,9 @@ init: false
 ports:
   8080/tcp: 8080
 ports_description:
-  8080/tcp: "tiny-TRMNL HTTP server"
-webui: "http://[HOST]:[PORT:8080]/"
+  8080/tcp: "TRMNL device and image server"
+ingress: true
+panel_icon: mdi:monitor-dashboard
 map:
   - share:rw
 options:

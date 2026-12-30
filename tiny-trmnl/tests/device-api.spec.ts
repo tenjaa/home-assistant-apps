@@ -10,6 +10,7 @@ import type { ScreenConfig } from '../src/config.ts';
 import { createDeviceApi } from '../src/device-api.ts';
 import { DeviceStore } from '../src/devices.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
+import { createHttpApps } from '../src/http.ts';
 import { createManagementApp } from '../src/management.ts';
 import { Orchestrator } from '../src/orchestrator.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
@@ -370,7 +371,7 @@ test('bounds and authenticates stored device logs', async () => {
   }
 });
 
-test('renders device-sized PNGs through the actual image pipeline', async () => {
+test('serves generated images to devices, Alias plugins, and ingress', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-device-images-'));
   const liquid = new Liquid();
   liquid.renderFile = async () => '<html><body>Device screen</body></html>';
@@ -383,13 +384,34 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
   const orchestrator = new Orchestrator(liquid, factory);
   const devices = new DeviceStore(join(dir, 'devices.json'));
   const screens: ScreenConfig[] = [];
-  const app = createDeviceApi({
-    devices,
-    baseUrl: 'http://example.test',
-    getScreens: () => screens,
-    getImage: (id) => orchestrator.getScreen(id)?.image,
+  const { publicApp, ingressApp } = createHttpApps(
+    {
+      devices,
+      screensPath: '',
+      getScreens: () => screens,
+      validateScreen: () => {},
+      saveScreens: async () => {},
+      preview: async () => '',
+      getCalendars: async () => [],
+    },
+    {
+      devices,
+      baseUrl: 'http://localhost:8080',
+      getScreens: () => screens,
+      getImage: (id) => orchestrator.getScreen(id)?.image,
+    },
+    (id) => orchestrator.getScreen(id)?.html,
+  );
+  const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+    const instance = serve(
+      { fetch: publicApp.fetch, hostname: '127.0.0.1', port: 0 },
+      () => resolve(instance),
+    );
   });
   try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No TCP port');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
     for (const [model, width, height, id] of [
       ['og', 800, 480, '00:11:22:33:44:55'],
       ['x', 1872, 1404, '00:11:22:33:44:66'],
@@ -409,16 +431,19 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
         Width: String(width),
         Height: String(height),
       };
-      const setup = await (await app.request('/api/setup', { headers })).json();
+      const setup = await (
+        await fetch(`${baseUrl}/api/setup`, { headers })
+      ).json();
       devices.configure(id, model, 900);
       const auth = { ...headers, 'Access-Token': setup.api_key };
       const display = await (
-        await app.request('/api/display', { headers: auth })
+        await fetch(`${baseUrl}/api/display`, { headers: auth })
       ).json();
       expect(display.status).toBe(0);
-      const result = await app.request(new URL(display.image_url).pathname, {
-        headers: auth,
-      });
+      expect(new URL(display.image_url).origin).toBe(baseUrl);
+      const result = await fetch(display.image_url, { headers: auth });
+      expect(result.status).toBe(200);
+      expect(result.headers.get('content-type')).toBe('image/png');
       const png = Buffer.from(await result.arrayBuffer());
       expect(png.subarray(0, 8)).toEqual(
         Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -427,9 +452,22 @@ test('renders device-sized PNGs through the actual image pipeline', async () => 
       expect(png.readUInt32BE(20)).toBe(height);
       expect(png[24]).toBe(1);
       expect(png.length).toBeLessThan(model === 'og' ? 90000 : 750000);
+      const alias = await fetch(`${baseUrl}/api/image/${model}`);
+      expect(alias.status).toBe(200);
+      expect(alias.headers.get('content-type')).toBe('image/png');
+      expect(Buffer.from(await alias.arrayBuffer())).toEqual(png);
+      const ingress = await ingressApp.fetch(
+        new Request(`${baseUrl}/api/image/${model}`),
+        { incoming: { socket: { remoteAddress: '172.30.32.2' } } },
+      );
+      expect(ingress.status).toBe(200);
+      expect(Buffer.from(await ingress.arrayBuffer())).toEqual(png);
     }
   } finally {
     orchestrator.clearScreens();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
     rmSync(dir, { recursive: true });
   }
 });

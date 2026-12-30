@@ -11,6 +11,7 @@ import {
 } from '../src/config.ts';
 import { DeviceStore } from '../src/devices.ts';
 import { HomeAssistantApi } from '../src/home-assistant.ts';
+import { createHttpApps } from '../src/http.ts';
 import { createManagementApp } from '../src/management.ts';
 import { PluginFactory } from '../src/plugins/plugin-factory.ts';
 
@@ -35,7 +36,7 @@ test.beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'tiny-trmnl-management-'));
   const factory = new PluginFactory(new HomeAssistantApi('http://unused', ''));
   devices = new DeviceStore(join(directory, 'devices.json'));
-  const app = createManagementApp({
+  const services: Parameters<typeof createManagementApp>[0] = {
     screensPath: join(directory, 'screens.json'),
     getScreens: () => screens,
     validateScreen: (screen) => factory.validateScreenConfig(screen),
@@ -56,10 +57,30 @@ test.beforeAll(async () => {
       ];
     },
     devices,
+  };
+  const app = createManagementApp(services);
+  const { ingressApp } = createHttpApps(
+    services,
+    {
+      devices,
+      baseUrl: 'http://example.test',
+      getScreens: () => screens,
+      getImage: () => Buffer.from('image'),
+    },
+    () => '<h1>Screen</h1>',
+  );
+  const proxy = new Hono();
+  proxy.all('/api/hassio_ingress/test-token/*', (c) => {
+    const url = new URL(c.req.url);
+    url.pathname = url.pathname.slice('/api/hassio_ingress/test-token'.length);
+    return ingressApp.fetch(new Request(url, c.req.raw), {
+      incoming: { socket: { remoteAddress: '172.30.32.2' } },
+    });
   });
+  proxy.route('/', app);
   server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const instance = serve(
-      { fetch: app.fetch, port: 0, hostname: '127.0.0.1' },
+      { fetch: proxy.fetch, port: 0, hostname: '127.0.0.1' },
       (info) => {
         baseURL = `http://127.0.0.1:${info.port}/`;
         resolve(instance);
@@ -272,6 +293,7 @@ test('configuration API validates plugin settings, duplicates and preview withou
   }
   const malformed = await request.post(`${baseURL}api/config/screens`, {
     data: '{',
+    headers: { 'Content-Type': 'application/json' },
   });
   expect(malformed.status()).toBe(400);
   const preview = await request.post(`${baseURL}api/config/preview`, {
@@ -290,6 +312,125 @@ test('configuration API validates plugin settings, duplicates and preview withou
   });
   expect(crossOrigin.status()).toBe(403);
   expect(screens).toEqual([]);
+});
+
+test('management works under an ingress prefix', async ({ page }) => {
+  await page.goto(`${baseURL}api/hassio_ingress/test-token/`);
+  await expect(page.locator('#status')).toContainText('All changes saved');
+  await page.getByLabel('Screen ID', { exact: true }).fill('ingress-screen');
+  await page.getByRole('button', { name: 'Update preview' }).click();
+  await expect(
+    page
+      .frameLocator('#preview')
+      .getByRole('heading', { name: 'Screen preview' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Save all changes' }).click();
+  await expect(page.locator('#status')).toContainText('All screens saved');
+  expect(screens[0]?.screenId).toBe('ingress-screen');
+  await expect(
+    page.getByRole('link', { name: 'Display image' }),
+  ).toHaveAttribute('href', 'api/image/ingress-screen');
+  const image = await page.request.get(
+    `${baseURL}api/hassio_ingress/test-token/api/image/ingress-screen`,
+  );
+  expect(image.status()).toBe(200);
+  expect(await image.body()).toEqual(Buffer.from('image'));
+});
+
+test('management is isolated from the public server and trusts only Supervisor', async () => {
+  const { publicApp, ingressApp } = createHttpApps(
+    {
+      screensPath: '',
+      getScreens: () => screens,
+      validateScreen: () => {},
+      saveScreens: async (next) => {
+        screens = next;
+      },
+      preview: async () => '<h1>Preview</h1>',
+      getCalendars: async () => [],
+      devices,
+    },
+    {
+      devices,
+      baseUrl: 'http://example.test',
+      getScreens: () => screens,
+      getImage: (id) =>
+        id === 'daily-calendar' ? Buffer.from('image') : undefined,
+    },
+    (id) => (id === 'daily-calendar' ? '<h1>Screen</h1>' : undefined),
+  );
+  const callIngress = (path: string, address: string, init?: RequestInit) =>
+    ingressApp.fetch(new Request(`http://homeassistant.local${path}`, init), {
+      incoming: { socket: { remoteAddress: address } },
+    });
+
+  for (const path of [
+    '/',
+    '/ui/app.js',
+    '/api/config/screens',
+    '/api/config/devices',
+  ]) {
+    expect((await publicApp.request(path)).status).toBe(404);
+    expect(
+      (
+        await callIngress(path, '127.0.0.1', {
+          headers: {
+            'X-Forwarded-For': '172.30.32.2',
+            'X-Remote-User-Id': 'admin',
+          },
+        })
+      ).status,
+    ).toBe(403);
+  }
+  expect((await ingressApp.request('/')).status).toBe(403);
+  expect((await callIngress('/', '172.30.32.2')).status).toBe(200);
+  expect(
+    (await callIngress('/api/config/screens', '::ffff:172.30.32.2')).status,
+  ).toBe(200);
+  expect((await publicApp.request('/api/setup')).status).toBe(400);
+  for (const path of [
+    '/api/image/daily-calendar',
+    '/api/html/daily-calendar',
+  ]) {
+    expect((await publicApp.request(path)).status).toBe(200);
+    expect((await callIngress(path, '172.30.32.2')).status).toBe(200);
+  }
+
+  const post = (origin: string, contentType = 'application/json') =>
+    callIngress('/api/config/screens', '172.30.32.2', {
+      method: 'POST',
+      headers: {
+        host: 'homeassistant.local',
+        origin,
+        'content-type': contentType,
+      },
+      body: '[]',
+    });
+  expect((await post('https://homeassistant.local')).status).toBe(200);
+  expect((await post('https://untrusted.example')).status).toBe(403);
+  expect((await post('https://homeassistant.local', 'text/plain')).status).toBe(
+    415,
+  );
+
+  const server = serve({
+    fetch: ingressApp.fetch,
+    port: 0,
+    hostname: '127.0.0.1',
+  });
+  try {
+    if (!server.listening)
+      await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('No TCP port');
+    const response = await fetch(`http://127.0.0.1:${address.port}/`, {
+      headers: { 'X-Forwarded-For': '172.30.32.2' },
+    });
+    expect(response.status).toBe(403);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
 });
 
 test('default configuration contains only supported screens', () => {
