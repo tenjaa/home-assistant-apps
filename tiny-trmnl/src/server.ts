@@ -9,7 +9,6 @@ import {
 } from './config.ts';
 import { createDeviceApi } from './device-api.ts';
 import { DeviceStore } from './devices.ts';
-import { FirmwareUpdates } from './firmware.ts';
 import { HomeAssistantApi } from './home-assistant.ts';
 import { createManagementApp } from './management.ts';
 import { Orchestrator } from './orchestrator.ts';
@@ -29,8 +28,6 @@ console.log(`[config] Using data directory ${dataDir}`);
 console.log(`[config] Active screen config file ${screensPath}`);
 let screenConfigs = initialScreenConfigs;
 const devices = new DeviceStore(join(dataDir, 'devices.json'));
-const firmware = new FirmwareUpdates();
-firmware.start();
 
 // ── Orchestrator ─────────────────────────────────────────────────────────────
 
@@ -99,7 +96,6 @@ app.route(
     baseUrl: appConfig.baseUrl,
     getScreens: () => screenConfigs,
     getImage: (id) => orchestrator.getScreen(id)?.image,
-    firmwareUpdate: (headers) => firmware.getUpdate(headers),
   }),
 );
 

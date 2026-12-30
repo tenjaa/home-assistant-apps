@@ -138,6 +138,60 @@ test('fails closed for malformed catalogues, URLs and unavailable artifacts', as
   }
 });
 
+test('starts verification lazily and advertises a verified update on a later wake', async () => {
+  const dir = mkdtempSync(join(process.cwd(), 'firmware-test-'));
+  const original = globalThis.fetch;
+  try {
+    let checks = 0;
+    globalThis.fetch = async (input) => {
+      checks++;
+      return String(input) === catalogUrl
+        ? Response.json({ data: catalog })
+        : artifact();
+    };
+    const devices = new DeviceStore(join(dir, 'devices.json'));
+    const deviceHeaders = {
+      ID: '12:34:56:78:90:ab',
+      Model: 'og',
+      'FW-Version': '1.8.17',
+      Width: '800',
+      Height: '480',
+    };
+    const app = createDeviceApi({
+      devices,
+      baseUrl: 'http://example.test',
+      getScreens: () => [
+        {
+          screenId: 'screen',
+          refresh: 900,
+          pluginId: 'calendar',
+          pluginConfig: {},
+          screenSize: { width: 800, height: 480 },
+        },
+      ],
+      getImage: () => Buffer.from('image'),
+    });
+    const setup = await (
+      await app.request('/api/setup', { headers: deviceHeaders })
+    ).json();
+    devices.configure('12:34:56:78:90:AB', 'screen', 900);
+    const auth = { ...deviceHeaders, 'Access-Token': setup.api_key };
+    const first = await (
+      await app.request('/api/display', { headers: auth })
+    ).json();
+    expect(first.update_firmware).toBe(false);
+    await new Promise((resolve) => setImmediate(resolve));
+    const next = await (
+      await app.request('/api/display', { headers: auth })
+    ).json();
+    expect(checks).toBe(3);
+    expect(next).toMatchObject({ update_firmware: true, firmware_url: ogUrl });
+  } finally {
+    globalThis.fetch = original;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('slow or offline firmware checks never block authenticated display or image responses', async () => {
   const dir = mkdtempSync(join(process.cwd(), 'firmware-test-'));
   const original = globalThis.fetch;
