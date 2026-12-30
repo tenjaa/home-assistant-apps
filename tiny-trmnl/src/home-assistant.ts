@@ -4,6 +4,11 @@ import * as z from 'zod';
 const CALENDAR_RETRY_DELAYS = [500, 1000, 2000];
 const NIGHTTIME_DURATION_MS = 8 * 60 * 60 * 1000;
 
+// The end assertion also rejects a final line terminator, which $ alone permits.
+export const ZodCalendarEntityId = z
+  .string()
+  .regex(/^calendar\.[a-z0-9_]+$(?![\s\S])/);
+
 const ZodEntityState = z.object({
   state: z.string(),
   last_changed: z.iso.datetime({ offset: true }),
@@ -72,13 +77,14 @@ export class HomeAssistantApi {
   }
 
   async fetchCalendarEvents(calendarId: string): Promise<CalendarEvent[]> {
+    ZodCalendarEntityId.parse(calendarId);
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(end.getDate() + 365);
 
     const url =
-      `${this.baseUrl}/api/calendars/${calendarId}` +
+      `${this.baseUrl}/api/calendars/${encodeURIComponent(calendarId)}` +
       `?start=${start.toISOString()}&end=${end.toISOString()}`;
 
     for (let attempt = 0; ; attempt++) {

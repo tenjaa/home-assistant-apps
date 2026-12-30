@@ -17,7 +17,7 @@ export interface ScreenConfig {
   screenId: string;
   refresh: number; // seconds
   pluginId: string;
-  pluginConfig: object;
+  pluginConfig: unknown;
   screenSize: ScreenSize;
 }
 
@@ -42,15 +42,22 @@ const ZodAppConfig = z.object({
   }),
 });
 
+const MAX_REFRESH_SECONDS = Math.floor(2_147_483_647 / 1000);
+const MAX_SCREEN_DIMENSION = 8192;
+const MAX_SCREEN_PIXELS = 16 * 1024 * 1024;
+
 const ZodScreenConfig = z.object({
   screenId: z.string().min(1),
-  refresh: z.int().positive(),
+  refresh: z.int().positive().max(MAX_REFRESH_SECONDS),
   pluginId: z.string().min(1),
   pluginConfig: z.object({}).catchall(z.unknown()).default({}),
   screenSize: z
     .object({
-      width: z.int().positive(),
-      height: z.int().positive(),
+      width: z.int().positive().max(MAX_SCREEN_DIMENSION),
+      height: z.int().positive().max(MAX_SCREEN_DIMENSION),
+    })
+    .refine(({ width, height }) => width * height <= MAX_SCREEN_PIXELS, {
+      message: `Screen size must not exceed ${MAX_SCREEN_PIXELS} pixels`,
     })
     .optional()
     .default({
@@ -67,21 +74,6 @@ const DEMO_SCREEN_CONFIGS: ScreenConfig[] = [
     pluginId: 'calendar',
     refresh: 3600,
     pluginConfig: { calendars: [] },
-    screenSize: {
-      width: 800,
-      height: 480,
-    },
-  },
-  {
-    screenId: 'weather-hannover',
-    pluginId: 'weather',
-    refresh: 3600,
-    pluginConfig: {
-      locationName: 'Hannover, Germany',
-      latitude: 52.3759,
-      longitude: 9.732,
-      timezone: 'Europe/Berlin',
-    },
     screenSize: {
       width: 800,
       height: 480,
@@ -163,7 +155,7 @@ export function loadScreenConfigs(screensPath: string): ScreenConfig[] {
 
 export function writeScreenConfigs(
   screensPath: string,
-  screenConfigs: ScreenConfig[],
+  screenConfigs: readonly unknown[],
 ): void {
   mkdirSync(dirname(screensPath), { recursive: true });
 
@@ -175,7 +167,10 @@ export function writeScreenConfigs(
   );
 }
 
-export function loadRuntimeConfig(dataDir = process.env.DATA_DIR ?? '/data'): {
+export function loadRuntimeConfig(
+  dataDir = process.env.DATA_DIR ?? '/data',
+  screenLoader = loadScreenConfigs,
+): {
   appConfig: AppConfig;
   dataDir: string;
   optionsPath: string;
@@ -200,7 +195,7 @@ export function loadRuntimeConfig(dataDir = process.env.DATA_DIR ?? '/data'): {
     throw error;
   }
 
-  const screenConfigs = loadScreenConfigs(screensPath);
+  const screenConfigs = screenLoader(screensPath);
 
   console.log(
     `[config] Config loaded: baseUrl=${appConfig.baseUrl}, screens=${screenConfigs.length}`,

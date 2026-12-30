@@ -44,7 +44,7 @@ export class Orchestrator {
   ): Promise<void> {
     const prepared = [];
     for (const screenConfig of screenConfigs) {
-      const screen = this.pluginFactory.createScreen(screenConfig);
+      const screen = this.createScreenForRendering(screenConfig);
       const result = await this.generateImage(screen, screenConfig.screenSize);
       prepared.push({ screenConfig, screen, result });
     }
@@ -57,7 +57,7 @@ export class Orchestrator {
   }
 
   async attachScreen(screenConfig: ScreenConfig): Promise<void> {
-    const screen = this.pluginFactory.createScreen(screenConfig);
+    const screen = this.createScreenForRendering(screenConfig);
 
     console.log(
       `[${screenConfig.screenId}] Initial screen generation at ${screenConfig.screenSize.width}x${screenConfig.screenSize.height}...`,
@@ -116,6 +116,21 @@ export class Orchestrator {
       return JSON.stringify(error) || 'Unknown error';
     } catch {
       return String(error);
+    }
+  }
+
+  private createScreenForRendering(screenConfig: ScreenConfig): Plugin {
+    try {
+      return this.pluginFactory.createScreen(screenConfig);
+    } catch (error) {
+      const message = this.normalizeErrorMessage(error);
+      return {
+        screenId: screenConfig.screenId,
+        pluginId: screenConfig.pluginId,
+        async getData() {
+          throw new Error(`Invalid screen configuration: ${message}`);
+        },
+      };
     }
   }
 

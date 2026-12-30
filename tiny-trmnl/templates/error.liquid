@@ -20,8 +20,8 @@
                     <div class="markdown">
                         <span class="title">Screen failed to load</span>
                         <div class="content content--center error-message">{{ errorMessage | escape }}</div>
-                        <span class="label label--underline">{{ pluginId }} · {{ screenId }}</span>
-                        <span class="label">{{ renderedAt }}</span>
+                        <span class="label label--underline">{{ pluginId | escape }} · {{ screenId | escape }}</span>
+                        <span class="label">{{ renderedAt | escape }}</span>
                     </div>
                 </div>
             </div>
@@ -29,7 +29,7 @@
 
         <div class="title_bar">
             <span class="title">Error</span>
-            <span class="instance">{{ screenId }}</span>
+            <span class="instance">{{ screenId | escape }}</span>
         </div>
     </div>
 </div>

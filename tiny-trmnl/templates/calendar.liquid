@@ -146,7 +146,7 @@
                                     <span class="index">{{ entry.label }}</span>
                                 </div>
                                 <div class="content">
-                                    <span class="title title--small">{{ entry.title }}</span>
+                                    <span class="title title--small">{{ entry.title | escape }}</span>
                                     {% comment %}<span class="description">Description?</span>{% endcomment %}
                                     <div class="flex gap--small">
                                         {% if entry.until %}
@@ -156,7 +156,7 @@
                                             <span class="label label--small label--underline">{{ entry.time }}</span>
                                         {% endif %}
                                         {% if entry.location %}
-                                            <span class="label label--small label--underline">{{ entry.location }}</span>
+                                            <span class="label label--small label--underline">{{ entry.location | escape }}</span>
                                         {% endif %}
                                     </div>
                                 </div>
