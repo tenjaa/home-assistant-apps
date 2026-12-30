@@ -4,17 +4,20 @@ import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod';
 import type { ScreenConfig } from './config.ts';
 import { type DeviceStore, normalizeDeviceId } from './devices.ts';
+import { FirmwareUpdates } from './firmware.ts';
 
 interface DeviceApiServices {
   devices: DeviceStore;
   baseUrl: string;
   getScreens(): ScreenConfig[];
   getImage(id: string): Buffer | undefined;
+  firmwareUpdate?(headers: Headers): string | undefined;
   getNighttimeSleepSeconds?(): Promise<number | undefined>;
 }
 
 export function createDeviceApi(services: DeviceApiServices): Hono {
   const app = new Hono();
+  let firmware: FirmwareUpdates | undefined;
   const images = new Map<
     string,
     { digest: string; filename: string; image: Buffer; screenId: string }
@@ -98,13 +101,28 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     )
       ? new URL(c.req.url).origin
       : services.baseUrl.replace(/\/+$/, '');
+    const requestHeaders = c.req.raw.headers;
+    let firmwareUrl: string | undefined;
+    if (services.firmwareUpdate) {
+      firmwareUrl = services.firmwareUpdate(requestHeaders);
+    } else if (
+      ['og', 'x'].includes(requestHeaders.get('model') ?? '') &&
+      requestHeaders.has('fw-version')
+    ) {
+      if (!firmware) {
+        firmware = new FirmwareUpdates();
+        firmware.start();
+      }
+      firmwareUrl = firmware.getUpdate(requestHeaders);
+    }
     return c.json({
       status: 0,
       image_url: `${baseUrl}/api/device-image/${encodeURIComponent(device.id)}/${cached.filename}.png`,
       filename: cached.filename,
       refresh_rate: Math.max(device.refresh, nighttimeSleep ?? device.refresh),
       reset_firmware: false,
-      update_firmware: false,
+      update_firmware: !!firmwareUrl,
+      firmware_url: firmwareUrl ?? null,
       special_function: 'none',
       temperature_profile: 'default',
     });
