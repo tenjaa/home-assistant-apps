@@ -4,14 +4,13 @@ import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod';
 import type { ScreenConfig } from './config.ts';
 import { type DeviceStore, normalizeDeviceId } from './devices.ts';
-import { officialFirmwareUpdate } from './firmware.ts';
 
 interface DeviceApiServices {
   devices: DeviceStore;
   baseUrl: string;
   getScreens(): ScreenConfig[];
   getImage(id: string): Buffer | undefined;
-  firmwareUpdate?: typeof officialFirmwareUpdate;
+  firmwareUpdate?(headers: Headers): string | undefined;
 }
 
 export function createDeviceApi(services: DeviceApiServices): Hono {
@@ -46,7 +45,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     });
   });
 
-  app.get('/api/display', async (c) => {
+  app.get('/api/display', (c) => {
     const id = normalizeDeviceId(c.req.header('id'));
     const token = c.req.header('access-token');
     const device =
@@ -98,9 +97,7 @@ export function createDeviceApi(services: DeviceApiServices): Hono {
     )
       ? new URL(c.req.url).origin
       : services.baseUrl.replace(/\/+$/, '');
-    const firmwareUrl = await (
-      services.firmwareUpdate ?? officialFirmwareUpdate
-    )(c.req.header('model') ?? null, c.req.header('fw-version') ?? null);
+    const firmwareUrl = services.firmwareUpdate?.(c.req.raw.headers);
     return c.json({
       status: 0,
       image_url: `${baseUrl}/api/device-image/${encodeURIComponent(device.id)}/${cached.filename}.png`,

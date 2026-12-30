@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Automatically offer official production firmware updates to supported TRMNL OG and X devices when a configured screen is available, including at night. Unknown versions and unavailable releases are skipped.
+- Automatically offer official production firmware updates to supported TRMNL OG and X devices when a configured screen is available, including at night. Unknown or ambiguous versions and unavailable releases are skipped; firmware checks run in the background.
 
 ## 0.0.16
 
