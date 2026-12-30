@@ -24,4 +24,7 @@ schema:
   ha:
     baseUrl: "str"
     token: "str"
+    # Optional on/off helper. An "on" state extends device sleep until eight
+    # hours after its last_changed time; turning it off cannot wake a sleeping device.
+    nighttimeEntity: "str?"
 image: "ghcr.io/tenjaa/tiny-trmnl-home-assistant"

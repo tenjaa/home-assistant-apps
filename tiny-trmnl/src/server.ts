@@ -35,6 +35,7 @@ const homeAssistantApi = new HomeAssistantApi(
   appConfig.ha.baseUrl,
   appConfig.ha.token,
 );
+const nighttimeEntity = appConfig.ha.nighttimeEntity;
 
 const pluginFactory = new PluginFactory(
   homeAssistantApi,
@@ -94,6 +95,9 @@ app.route(
   createDeviceApi({
     devices,
     baseUrl: appConfig.baseUrl,
+    getNighttimeSleepSeconds: nighttimeEntity
+      ? () => homeAssistantApi.nighttimeSleepSeconds(nighttimeEntity)
+      : undefined,
     getScreens: () => screenConfigs,
     getImage: (id) => orchestrator.getScreen(id)?.image,
   }),

@@ -26,6 +26,90 @@ test('HTTP request logs include timestamps', async () => {
     expect(line).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /);
 });
 
+test('nighttime extends device sleep without stopping content or changing firmware fields', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-nighttime-'));
+  try {
+    const devices = new DeviceStore(join(dir, 'devices.json'));
+    const screen: ScreenConfig = {
+      screenId: 'calendar',
+      refresh: 3600,
+      pluginId: 'calendar',
+      pluginConfig: {},
+      screenSize: { width: 800, height: 480 },
+    };
+    let image = Buffer.from('daytime');
+    let sleep: number | undefined;
+    let checks = 0;
+    const app = createDeviceApi({
+      devices,
+      baseUrl: 'http://example.test',
+      getScreens: () => [screen],
+      getImage: () => image,
+      getNighttimeSleepSeconds: async () => {
+        checks++;
+        return sleep;
+      },
+    });
+    const headers = {
+      ID: '12:34:56:78:90:ab',
+      'Access-Token': 'existing-token',
+      Model: 'og',
+      Width: '800',
+      Height: '480',
+    };
+    await app.request('/api/display', { headers });
+    devices.configure('12:34:56:78:90:AB', 'calendar', 900);
+    const display = async () =>
+      (await app.request('/api/display', { headers })).json();
+    const daytime = await display();
+    expect(daytime).toMatchObject({
+      status: 0,
+      refresh_rate: 900,
+      update_firmware: false,
+      reset_firmware: false,
+      special_function: 'none',
+    });
+    sleep = 15000;
+    image = Buffer.from('nighttime update');
+    const nighttime = await display();
+    expect(nighttime).toMatchObject({
+      status: 0,
+      refresh_rate: 15000,
+      update_firmware: false,
+      reset_firmware: false,
+      special_function: 'none',
+    });
+    expect(nighttime.filename).not.toBe(daytime.filename);
+    expect(
+      Buffer.from(
+        await (
+          await app.request(nighttime.image_url, { headers })
+        ).arrayBuffer(),
+      ),
+    ).toEqual(image);
+    const checksBeforeUnauthorized = checks;
+    expect(
+      (
+        await app.request('/api/display', {
+          headers: { ...headers, 'Access-Token': 'wrong' },
+        })
+      ).status,
+    ).toBe(401);
+    expect(checks).toBe(checksBeforeUnauthorized);
+    devices.configure('12:34:56:78:90:AB', null, 900);
+    expect(await display()).toMatchObject({
+      status: 202,
+      refresh_rate: 900,
+    });
+    sleep = undefined;
+    expect(await display()).toMatchObject({ status: 202, refresh_rate: 900 });
+    devices.configure('12:34:56:78:90:AB', 'calendar', 900);
+    expect(await display()).toMatchObject({ status: 0, refresh_rate: 900 });
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
 test('enrolls devices that already have a token and preserves revocation', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tiny-trmnl-existing-device-'));
   try {
