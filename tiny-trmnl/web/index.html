@@ -11,8 +11,18 @@
     <header>
       <div><span class="eyebrow">tiny-TRMNL</span><h1>Display management</h1>
         <p>Configure your displays, choose their content, and preview changes.</p></div>
-      <button id="save" type="button" disabled>Save all changes</button>
+      <div class="header-actions">
+        <label class="theme-control">Appearance
+          <select id="theme" aria-describedby="theme-hint">
+            <option value="auto">Automatic</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <button id="save" type="button" disabled>Save all changes</button>
+      </div>
     </header>
+    <p id="theme-hint" class="hint theme-hint">Automatic follows the browser or embedding page's color scheme. Home Assistant's custom theme colors are not shared with this page.</p>
     <nav class="sections" aria-label="Management sections">
       <button id="show-screens" type="button" aria-pressed="true">Screens</button>
       <button id="show-devices" type="button" class="secondary" aria-pressed="false">Devices</button>
