@@ -1,20 +1,17 @@
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
 import { Liquid } from 'liquidjs';
 import {
   loadRuntimeConfig,
   type ScreenConfig,
   writeScreenConfigs,
 } from './config.ts';
-import { createDeviceApi } from './device-api.ts';
 import { DeviceStore } from './devices.ts';
 import { HomeAssistantApi } from './home-assistant.ts';
-import { createManagementApp } from './management.ts';
+import { createHttpApps } from './http.ts';
 import { Orchestrator } from './orchestrator.ts';
 import { CalendarCache } from './plugins/calendar-cache.ts';
 import { PluginFactory } from './plugins/plugin-factory.ts';
-import { requestLogger } from './request-logger.ts';
 
 // ── Load config ──────────────────────────────────────────────────────────────
 
@@ -72,13 +69,8 @@ for (const screen of screenConfigs) {
 
 // ── HTTP server ───────────────────────────────────────────────────────────────
 
-const app = new Hono();
-
-app.use(requestLogger());
-
-app.route(
-  '/',
-  createManagementApp({
+const { publicApp, ingressApp } = createHttpApps(
+  {
     screensPath,
     getScreens: () => screenConfigs,
     validateScreen: (screen) => pluginFactory.validateScreenConfig(screen),
@@ -86,43 +78,19 @@ app.route(
     preview: (screen) => orchestrator.preview(screen),
     getCalendars: () => homeAssistantApi.fetchCalendars(),
     devices,
-  }),
-);
-
-app.route(
-  '/',
-  createDeviceApi({
+  },
+  {
     devices,
     baseUrl: appConfig.baseUrl,
     getScreens: () => screenConfigs,
     getImage: (id) => orchestrator.getScreen(id)?.image,
-  }),
+  },
+  (id) => orchestrator.getScreen(id)?.html,
 );
 
-app.get('/api/html/:screenId', async (c) => {
-  const screenId = c.req.param('screenId');
-
-  const screen = orchestrator.getScreen(screenId);
-  if (!screen) {
-    return c.text('Screen not found', 404);
-  }
-
-  return c.html(screen.html);
+serve({ fetch: publicApp.fetch, port: 8080 }, (info) => {
+  console.log(`Device and image server listening on port ${info.port}`);
 });
-
-app.get('/api/image/:screenId', (c) => {
-  const screenId = c.req.param('screenId');
-
-  const screen = orchestrator.getScreen(screenId);
-  if (!screen) {
-    return c.text('Screen not found', 404);
-  } else {
-    return c.body(new Uint8Array(screen.image), 200, {
-      'content-type': 'image/png',
-    });
-  }
-});
-
-serve({ fetch: app.fetch, port: 8080 }, (info) => {
-  console.log(`Server running on http://localhost:${info.port}`);
+serve({ fetch: ingressApp.fetch, port: 8099 }, (info) => {
+  console.log(`Home Assistant ingress listening on port ${info.port}`);
 });
