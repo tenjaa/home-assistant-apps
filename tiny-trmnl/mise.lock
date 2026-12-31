@@ -634,9 +634,9 @@ checksum = "sha256:9a339bedff62e63bb949383edc656956abef1f23663c879f7fcb66a004a18
 url = "https://conda.anaconda.org/conda-forge/linux-64/imath-3.2.3-h923cf36_1.conda"
 checksum = "sha256:2bbf9d66ffca314d322e5461379cbde1066e49c6e370aaa9aa575306100ddbc8"
 
-[conda-packages.linux-x64."jasper-4.3.0-hd038ad9_0@5ccb58a007fe5626d5765256a0c18b6f"]
-url = "https://conda.anaconda.org/conda-forge/linux-64/jasper-4.3.0-hd038ad9_0.conda"
-checksum = "sha256:12c2f9092c52ab29cd7d315e0a56f86865b49926d4de67a6e5f66ec924ed3677"
+[conda-packages.linux-x64."jasper-4.3.1-hd038ad9_0@5ccb58a007fe5626d5765256a0c18b6f"]
+url = "https://conda.anaconda.org/conda-forge/linux-64/jasper-4.3.1-hd038ad9_0.conda"
+checksum = "sha256:41d54697aaa8a733d5f37a7b2087dc6d635f84b50134cb80b8918609847bc67e"
 
 [conda-packages.linux-x64."keyutils-1.6.3-hebe6cf0_2@5ccb58a007fe5626d5765256a0c18b6f"]
 url = "https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-hebe6cf0_2.conda"
@@ -1949,7 +1949,7 @@ conda_deps = [
     "libhwy-1.4.0-h57c4cff_2@5ccb58a007fe5626d5765256a0c18b6f",
     "libharfbuzz-15.2.0-h3ca84f1_1@5ccb58a007fe5626d5765256a0c18b6f",
     "libharfbuzz-devel-15.2.0-h3ca84f1_1@5ccb58a007fe5626d5765256a0c18b6f",
-    "jasper-4.3.0-hd038ad9_0@5ccb58a007fe5626d5765256a0c18b6f",
+    "jasper-4.3.1-hd038ad9_0@5ccb58a007fe5626d5765256a0c18b6f",
     "icu-79.1-py314hb486520_0@5ccb58a007fe5626d5765256a0c18b6f",
     "openssl-3.6.5-h781a0a9_0@5ccb58a007fe5626d5765256a0c18b6f",
     "imath-3.2.3-h923cf36_1@5ccb58a007fe5626d5765256a0c18b6f",
